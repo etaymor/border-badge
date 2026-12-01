@@ -42,4 +42,24 @@ describe('country totals match the seed', () => {
     expect(codes).toContain('CW');
     expect(getCountryRarity('CW')).toBe(6);
   });
+
+  // The seed TRUNCATEs country and inserts rows without rarity_score, so any
+  // row it doesn't score falls back to the column default (5, from migration
+  // 0021). Migration 0063 scores CW as 6; re-seeding after it must not undo that.
+  it('re-scores Curacao after the insert so a re-seed keeps migration 0063 rarity', () => {
+    const sql = readFileSync(SEED_PATH, 'utf8');
+    const migration = readFileSync(
+      join(__dirname, '../../../../supabase/migrations/0063_add_curacao.sql'),
+      'utf8'
+    );
+    const migrationRarity = Number(migration.match(/\('CW',[^)]*,\s*(\d+)\)/)?.[1]);
+    expect(migrationRarity).toBe(getCountryRarity('CW'));
+
+    const update = sql.match(
+      /UPDATE\s+country\s+SET\s+rarity_score\s*=\s*(\d+)\s+WHERE\s+code\s*(?:=\s*'CW'|IN\s*\([^)]*'CW'[^)]*\))/i
+    );
+    expect(update).not.toBeNull();
+    expect(Number(update![1])).toBe(migrationRarity);
+    expect(update!.index!).toBeGreaterThan(sql.indexOf("('CW', 'Curacao'"));
+  });
 });

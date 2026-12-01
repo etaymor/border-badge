@@ -286,3 +286,7 @@ INSERT INTO country (code, name, region, subregion, recognition) VALUES
 
 -- Antarctica
 ('AQ', 'Antarctica', 'Antarctica', 'Antarctica', 'territory');
+
+-- The INSERT above omits rarity_score, so CW would fall to the column default (5).
+-- Keep migration 0063's value so re-running this seed doesn't drop Curacao's rarity.
+UPDATE country SET rarity_score = 6 WHERE code = 'CW';
