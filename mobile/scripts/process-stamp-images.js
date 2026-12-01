@@ -123,6 +123,7 @@ const NAME_TO_CODE = {
   // Americas - Dependent territories
   anguilla: 'AI',
   aruba: 'AW',
+  curacao: 'CW',
   bermuda: 'BM',
   bvi: 'VG',
   'british-virgin-islands': 'VG',
