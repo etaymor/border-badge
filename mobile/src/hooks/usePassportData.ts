@@ -219,7 +219,7 @@ export function usePassportData() {
     // Build a code -> country map ONCE for O(1) lookups. Previously each
     // `visitedCountries.filter` / `wishlistCountries.filter` called
     // `countries.find(...)` per element — O(visited x countries) and
-    // O(wishlist x countries). With 227 countries this is a measurable
+    // O(wishlist x countries). With 228 countries this is a measurable
     // per-render cost on the passport surface.
     const countryByCode = new Map(countries.map((c) => [c.code, c]));
 

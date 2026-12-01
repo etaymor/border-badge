@@ -54,7 +54,7 @@ Recognition from a full country list still matters for everything the library mi
 ## Before You Scan
 
 1. **Pick a visit rule.** Airport-only GPS should not auto-stamp a country. [Does a layover count](/blog/does-a-layover-count-as-visiting-a-country) is the short version: airside connections no, landside yes.
-2. **Know your list.** Atlasi's grid is 227 countries and territories. A photo in Hong Kong stamps Hong Kong, not "China, close enough." [How many countries there are](/blog/how-many-countries-are-there) explains why your number will not match a 195-country app.
+2. **Know your list.** Atlasi's grid is 228 countries and territories. A photo in Hong Kong stamps Hong Kong, not "China, close enough." [How many countries there are](/blog/how-many-countries-are-there) explains why your number will not match a 195-country app.
 3. **Turn Location Services on for Camera going forward.** This process only helps the next decade if new photos keep coordinates.
 
 ## How Atlasi Photo Import Works

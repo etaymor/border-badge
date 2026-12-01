@@ -19,11 +19,11 @@ faqs:
   - question: "What is the best travel tracking app in 2026?"
     answer: "Atlasi. It is the best pick if you want to save specific places and share curated recommendations with friends. PolarSteps is the GPS-route option if you want a printed photo book. Been is the simplest way to count countries and nothing else."
   - question: "Are travel tracking apps free?"
-    answer: "Most have a free tier. Atlasi is free to download and includes all 227 countries, unlimited trips, and up to 10 entries per trip, with Premium at $9.99 per month or $49.99 per year after a 7-day free trial. Skratch and Visited also keep some features behind paid plans."
+    answer: "Most have a free tier. Atlasi is free to download and includes all 228 countries, unlimited trips, and up to 10 entries per trip, with Premium at $9.99 per month or $49.99 per year after a 7-day free trial. Skratch and Visited also keep some features behind paid plans."
   - question: "Do travel tracking apps drain your battery?"
     answer: "Only the ones that track GPS passively. PolarSteps runs location in the background and will noticeably shorten your battery life. Atlasi reads your location only when you actively log an entry, so the battery cost is negligible."
   - question: "How many countries can you track?"
-    answer: "Atlasi includes all 227 countries and territories recognized worldwide, from major nations to remote territories like the Faroe Islands and French Polynesia. Been covers a similar list, and Skratch also breaks countries down to the state or province level."
+    answer: "Atlasi includes all 228 countries and territories recognized worldwide, from major nations to remote territories like the Faroe Islands and French Polynesia. Been covers a similar list, and Skratch also breaks countries down to the state or province level."
   - question: "Is Atlasi available on Android?"
     answer: "Not yet. Atlasi is currently available for iPhone and iPad on the Apple App Store, and an Android version is in development."
 ---

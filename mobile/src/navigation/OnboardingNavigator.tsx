@@ -16,7 +16,7 @@ import { NameEntryScreen } from '@screens/onboarding/NameEntryScreen';
 import { OnboardingSliderScreen } from '@screens/onboarding/OnboardingSliderScreen';
 import { PaywallScreen } from '@screens/onboarding/PaywallScreen';
 import { ProgressSummaryScreen } from '@screens/onboarding/ProgressSummaryScreen';
-// LAUNCH_SIMPLIFICATION: Tracking preference hidden - all users get full_atlas (227 countries)
+// LAUNCH_SIMPLIFICATION: Tracking preference hidden - all users get full_atlas (228 countries)
 // import TrackingPreferenceScreen from '@screens/onboarding/TrackingPreferenceScreen';
 import { OnboardingPushPreset } from './interpolators';
 
@@ -94,7 +94,7 @@ export function OnboardingNavigator() {
 
       <Stack.Screen name="HomeCountry" component={HomeCountryScreen} />
 
-      {/* LAUNCH_SIMPLIFICATION: Tracking preference hidden - all users get full_atlas (227 countries) */}
+      {/* LAUNCH_SIMPLIFICATION: Tracking preference hidden - all users get full_atlas (228 countries) */}
       {/* <Stack.Screen name="TrackingPreference" component={TrackingPreferenceScreen} /> */}
 
       <Stack.Screen name="DreamDestination" component={DreamDestinationScreen} />

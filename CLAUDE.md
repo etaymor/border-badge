@@ -164,7 +164,7 @@ See `docs/environment-setup.md` for full env var lists. Local files: `mobile/.en
 ## Database Schema (Key Tables)
 
 ```
-country          - Reference data (227 countries/territories)
+country          - Reference data (228 countries/territories)
 user_countries   - User's visited/wishlist status
 trip             - User trips (soft delete via deleted_at, is_system flag for system trips)
 trip_tags        - Consent workflow for tagged friends (must be approved before appearing)

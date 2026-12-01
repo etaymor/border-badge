@@ -21,7 +21,7 @@ faqs:
   - question: "What is the best Been alternative?"
     answer: "Atlasi. It is the best Been alternative if you want to save restaurants, stays, and experiences inside each country and share them as a list. Skratch is the closest visual swap if you want a scratch-off map. Visited is better if you care about stats, bucket lists, and comparing your count with other travelers."
   - question: "Is there a free alternative to Been?"
-    answer: "Yes. Been itself is free to mark 250+ countries. Atlasi is also free to download and includes all 227 countries and territories, unlimited trips, and up to 10 entries per trip. Mark O'Travel keeps regional tracking free. Been Premium is a one-time purchase for regions and the 3D globe, while Atlasi Premium is $9.99 per month or $49.99 per year after a 7-day trial."
+    answer: "Yes. Been itself is free to mark 250+ countries. Atlasi is also free to download and includes all 228 countries and territories, unlimited trips, and up to 10 entries per trip. Mark O'Travel keeps regional tracking free. Been Premium is a one-time purchase for regions and the 3D globe, while Atlasi Premium is $9.99 per month or $49.99 per year after a 7-day trial."
   - question: "Is Countries Been the same app as Been?"
     answer: "No. Been (been.app) is the 1M+ download country map by REBR AS. Countries Been (countriesbeen.com) is a separate 3D globe tool from RilicLabs that also marks lived-in and wishlist countries. People mix the names up constantly, which is why both appear in this list."
   - question: "Can I move my Been map into another app?"
@@ -61,7 +61,7 @@ Been marks the country. Atlasi logs the specific spots inside it — Food, Stay,
 *   **Categorized entries**: Tag each stop so a Japan trip is not one undifferentiated pile of pins.
 *   **Shareable lists**: Publish a list and get a URL that opens in any browser.
 *   **Photo Import**: Rebuild past countries from geotagged photos instead of tapping a map from memory.
-*   **227 countries and territories**: Remote places like the Faroe Islands and French Polynesia count on their own.
+*   **228 countries and territories**: Remote places like the Faroe Islands and French Polynesia count on their own.
 
 ### Pros
 *   Useful when someone asks for recommendations, not just a count.

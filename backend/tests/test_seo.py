@@ -17,7 +17,7 @@ def test_build_landing_seo() -> None:
     assert seo.og_type == "website"
     assert "Atlasi" in seo.og_title
     assert seo.description == (
-        "Track 227 countries, import photos from your camera roll to create trips"
+        "Track 228 countries, import photos from your camera roll to create trips"
         " automatically, and log every place, meal, stay, and experience. Free to"
         " start on iOS."
     )

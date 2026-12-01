@@ -19,11 +19,11 @@ related:
   - best-apps-to-track-countries-visited
 faqs:
   - question: "Is Atlasi or Been better?"
-    answer: "Atlasi is the better country tracking app for most people: you stamp 227 countries and territories, log the restaurants and stays inside them, and share a list friends can open in a browser. Been is faster if you only want a tap-to-fill percentage, especially if you need Android or a 3D globe."
+    answer: "Atlasi is the better country tracking app for most people: you stamp 228 countries and territories, log the restaurants and stays inside them, and share a list friends can open in a browser. Been is faster if you only want a tap-to-fill percentage, especially if you need Android or a 3D globe."
   - question: "Is Been free?"
     answer: "Yes. Been is free to mark 250+ countries, build a travel passport, share your map, use the app offline, and sync across devices. Premium is an optional one-time purchase for region tracking, the 3D globe, an unlimited wishlist, private notes, and an ad-free map. Been does not publish a single public dollar price on its site; check the App Store or Google Play listing."
   - question: "Is Atlasi free?"
-    answer: "Yes. Atlasi is free to download. The free tier covers all 227 countries and territories, unlimited trips, up to 10 entries per trip, 5 social media saves per month, and one photo-import trip. Atlasi Premium is $9.99 per month or $49.99 per year after a 7-day free trial."
+    answer: "Yes. Atlasi is free to download. The free tier covers all 228 countries and territories, unlimited trips, up to 10 entries per trip, 5 social media saves per month, and one photo-import trip. Atlasi Premium is $9.99 per month or $49.99 per year after a 7-day free trial."
   - question: "Does Been track states and regions?"
     answer: "Yes, with Premium. Been tracks more than 1,000 regions across 50+ countries, including US states, Canadian provinces, Japanese prefectures, and UK constituent countries. Atlasi does not have a state checklist. It tracks the specific places you log inside a country instead."
   - question: "Can I use Atlasi and Been together?"
@@ -32,13 +32,13 @@ faqs:
 
 Been and Atlasi both answer "how many countries have I been to?" They do it in opposite ways.
 
-**Been** is a map you tap. A country lights up, your passport stats move, and you can export a card. **Atlasi** is a passport grid of 227 countries and territories, then a log of the specific places inside each one. If you want the wider field first, see the [best apps to track countries visited](/blog/best-apps-to-track-countries-visited). If you already know you are leaving Been, the [Been alternatives roundup](/blog/best-been-app-alternatives) covers six options.
+**Been** is a map you tap. A country lights up, your passport stats move, and you can export a card. **Atlasi** is a passport grid of 228 countries and territories, then a log of the specific places inside each one. If you want the wider field first, see the [best apps to track countries visited](/blog/best-apps-to-track-countries-visited). If you already know you are leaving Been, the [Been alternatives roundup](/blog/best-been-app-alternatives) covers six options.
 
 _Atlasi is our app. We've tried to be straight about what it does and doesn't do — the head-to-head table below includes where it loses._
 
 ## The Short Version
 
-*   **Atlasi** is the one to download. You stamp 227 countries and territories, log the places inside them, import trips from geotagged photos, and send a friend a list that opens in a browser. It is iOS-only today and has no 3D globe.
+*   **Atlasi** is the one to download. You stamp 228 countries and territories, log the places inside them, import trips from geotagged photos, and send a friend a list that opens in a browser. It is iOS-only today and has no 3D globe.
 *   **Been** wins only if you want the fastest country count, a shareable map image, offline use, and iOS plus Android. Region tracking and the 3D globe are Premium.
 
 Choose Atlasi unless you specifically need a tap-to-fill percentage and nothing else.
@@ -70,7 +70,7 @@ Been uses de-facto borders and labels disputed territories rather than picking a
 
 Atlasi is built for the gap Been leaves: the specific spots inside a country.
 
-You still stamp countries — 227, including territories such as the Faroe Islands and French Polynesia. Then you log entries as Food, Stay, Place, or Experience. Google Places fills in the address. You can publish a list as a public link. Photo Import scans your camera roll, clusters nearby geotagged photos, and suggests places to confirm.
+You still stamp countries — 228, including territories such as the Faroe Islands and French Polynesia. Then you log entries as Food, Stay, Place, or Experience. Google Places fills in the address. You can publish a list as a public link. Photo Import scans your camera roll, clusters nearby geotagged photos, and suggests places to confirm.
 
 ### Where Atlasi Shines
 *   **Actionable data**: A friend can follow the list, not guess from a green Italy.
@@ -91,7 +91,7 @@ You still stamp countries — 227, including territories such as the Faroe Islan
 | Feature | Atlasi | Been |
 |---|---|---|
 | **Primary job** | Places, trips, and shareable lists | Country (and region) counting |
-| **Country list** | 227 countries and territories | 250+ countries and territories |
+| **Country list** | 228 countries and territories | 250+ countries and territories |
 | **Regions / states** | No checklist; places instead | 1,000+ regions on Premium |
 | **3D globe** | No | Premium |
 | **Photos from camera roll** | Photo Import (1 trip free) | No |
@@ -107,7 +107,7 @@ You still stamp countries — 227, including territories such as the Faroe Islan
 
 **Been free**: mark 250+ countries, passport stats, share the map, offline, sync. **Been Premium**: one-time purchase for regions, 3D globe, unlimited wishlist (free cap is 5), private notes, no ads. Check the store listing for the current price; Been does not put a dollar figure on been.app.
 
-**Atlasi free**: all 227 countries, unlimited trips, 10 entries per trip, 5 social saves per month, one photo-import trip. **Atlasi Premium**: $9.99 per month or $49.99 per year, 7-day trial — unlimited entries, photo-import trips, and social saves.
+**Atlasi free**: all 228 countries, unlimited trips, 10 entries per trip, 5 social saves per month, one photo-import trip. **Atlasi Premium**: $9.99 per month or $49.99 per year, 7-day trial — unlimited entries, photo-import trips, and social saves.
 
 If you never log places, Been's free tier is the cheaper way to keep a count. If you do log places, Atlasi's free cap (10 entries per trip) is the limit that matters, not the country map.
 

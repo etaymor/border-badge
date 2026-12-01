@@ -1,3 +1,4 @@
+import { TOTAL_WORLD_COUNTRIES } from '@constants/countryRarity';
 import {
   INTRO_BEAT_TIMING,
   INTRO_CLOCK_STILL,
@@ -58,7 +59,7 @@ describe('intro motion worklets', () => {
     const end = PASSPORT_MOTION.counterStart + PASSPORT_MOTION.counterDuration;
     expect(counterValueAt(end, PASSPORT_MOTION.countries)).toBe(24);
     expect(counterValueAt(end, PASSPORT_MOTION.worldPercent)).toBe(11);
-    expect(Math.round((24 / 227) * 100)).toBe(PASSPORT_MOTION.worldPercent);
+    expect(Math.round((24 / TOTAL_WORLD_COUNTRIES) * 100)).toBe(PASSPORT_MOTION.worldPercent);
   });
 
   it('every beat is at its final frame when its entrance ends', () => {

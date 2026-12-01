@@ -27,7 +27,7 @@ faqs:
   - question: "How often should I update the list?"
     answer: "When you get home, not months later. Add the country (and, if you log places, the stops worth recommending) while the names are still in your head. A yearly review is a backup, not a system."
   - question: "Can I track countries for free?"
-    answer: "Yes. Been is free for 250+ countries. Atlasi is free for all 227 countries and territories, with up to 10 entries per trip. A paper list and a spreadsheet are free. Paid features are regions, globes, extra imports, and extra entries — not the ability to keep a count."
+    answer: "Yes. Been is free for 250+ countries. Atlasi is free for all 228 countries and territories, with up to 10 entries per trip. A paper list and a spreadsheet are free. Paid features are regions, globes, extra imports, and extra entries — not the ability to keep a count."
 ---
 
 You do not need an app to know where you have been. You need a **complete list**, a **visit rule**, and a **place you will actually update**. Memory is a terrible database. Blank notes are worse, because they only capture the countries you already remember.
@@ -39,7 +39,7 @@ This is the method. The tool is optional. When you are ready to pick one, the [b
 "47 countries" is meaningless until you say 47 of what.
 
 *   **195** (UN members plus Vatican City and Palestine) is the dinner-party default.
-*   **227** (Atlasi) counts territories as themselves — Faroe Islands, French Polynesia, Hong Kong.
+*   **228** (Atlasi) counts territories as themselves — Faroe Islands, French Polynesia, Hong Kong.
 *   **250+** (Been) is a still longer territory list.
 
 Read [how many countries there are](/blog/how-many-countries-are-there) once, choose a row, and do not quietly switch after a good trip. Changing lists is not progress.
@@ -85,11 +85,11 @@ Use two tools only if their jobs do not overlap: Been for the globe percentage, 
 
 The system fails in the week after a trip, when you are tired and the names are already fading. Add the country the day you get home. If you log places, add the five you would actually recommend, not every coffee.
 
-Atlasi's free tier is enough for that habit: all 227 countries, unlimited trips, 10 entries per trip. Premium is for unlimited entries and extra photo-import trips, not for permission to keep a count.
+Atlasi's free tier is enough for that habit: all 228 countries, unlimited trips, 10 entries per trip. Premium is for unlimited entries and extra photo-import trips, not for permission to keep a count.
 
 ## A Minimal Setup That Works
 
-1. Choose 195 or 227 (or Been's 250+) and write it at the top of whatever you use.
+1. Choose 195 or 228 (or Been's 250+) and write it at the top of whatever you use.
 2. Choose airside-no as the visit rule.
 3. Mark the past from a full list plus photos, in one sitting.
 4. Put the tracker on your phone so the next trip has somewhere to go.

@@ -1,7 +1,7 @@
 ---
-title: "How Many Countries Are There in the World? 193, 195, 197, or 227"
+title: "How Many Countries Are There in the World? 193, 195, 197, or 228"
 seo_title: "How Many Countries Are There in the World?"
-description: "Why country counts disagree: 193 UN members, 195 with observers, 197 with extras, and Atlasi's 227 countries and territories. Pick a list and stay on it."
+description: "Why country counts disagree: 193 UN members, 195 with observers, 197 with extras, and Atlasi's 228 countries and territories. Pick a list and stay on it."
 category: guides
 published: 2026-09-15
 updated: 2026-09-15
@@ -19,22 +19,22 @@ related:
   - best-apps-to-track-countries-visited
 faqs:
   - question: "How many countries are there in the world?"
-    answer: "The strict count is 193 United Nations member states. The number most people mean in conversation is 195: those 193 plus the two UN observer states, the Holy See (Vatican City) and Palestine. Travel apps often go higher by adding Taiwan, Kosovo, and inhabited territories. Atlasi tracks 227 countries and territories so places like the Faroe Islands and French Polynesia count on their own."
+    answer: "The strict count is 193 United Nations member states. The number most people mean in conversation is 195: those 193 plus the two UN observer states, the Holy See (Vatican City) and Palestine. Travel apps often go higher by adding Taiwan, Kosovo, and inhabited territories. Atlasi tracks 228 countries and territories so places like the Faroe Islands and French Polynesia count on their own."
   - question: "Why do travel apps show different country totals?"
-    answer: "Each app picks a list. Been advertises 250+ countries and territories. Maprat uses 256. Country Count uses 195. Atlasi uses 227, which includes UN members, observers, disputed states, dependent territories, and special regions such as Hong Kong and Macau. Switching apps can move your personal count even if you have not traveled."
+    answer: "Each app picks a list. Been advertises 250+ countries and territories. Maprat uses 256. Country Count uses 195. Atlasi uses 228, which includes UN members, observers, disputed states, dependent territories, and special regions such as Hong Kong and Macau. Switching apps can move your personal count even if you have not traveled."
   - question: "Should I count Taiwan, Kosovo, or Hong Kong?"
     answer: "There is no official traveler rule. Taiwan and Kosovo are widely visited and widely but not universally recognized; many travel lists include them in a 197-style count. Hong Kong and Macau are special regions, not UN members. Atlasi counts them separately because a trip to Hong Kong is not the same stamp as a trip to mainland China. Pick one list and apply it every time."
   - question: "Does the United Kingdom count as one country or four?"
-    answer: "For UN membership the United Kingdom is one state. Some travelers, and some Premium country trackers, also count England, Scotland, Wales, and Northern Ireland separately while still counting the UK once on the UN tally. Atlasi treats the UK as one country in the 227 list; the places you log inside it (Edinburgh, Belfast, Cornwall) are how the finer grain shows up."
+    answer: "For UN membership the United Kingdom is one state. Some travelers, and some Premium country trackers, also count England, Scotland, Wales, and Northern Ireland separately while still counting the UK once on the UN tally. Atlasi's 228 list has a United Kingdom stamp plus separate stamps for Scotland, Wales, and Northern Ireland, so a week in Edinburgh can count as Scotland. England has no stamp of its own; the United Kingdom stamp covers it. The places you log inside each one (Belfast, Cardiff, Cornwall) add the finer grain."
   - question: "Which number should I use when I say how many countries I have visited?"
-    answer: "Say the number and the list. '47 of 195' and '47 of 227' are different claims. If you want a defensible dinner-party figure, 195 is the one other people assume. If you want credit for territories you actually spent time in, use a territory-inclusive list like Atlasi's 227 and name it."
+    answer: "Say the number and the list. '47 of 195' and '47 of 228' are different claims. If you want a defensible dinner-party figure, 195 is the one other people assume. If you want credit for territories you actually spent time in, use a territory-inclusive list like Atlasi's 228 and name it."
 ---
 
 Ask three travelers how many countries there are and you will get three integers. None of them is making it up. They are using different lists.
 
-This matters the moment you open a tracking app. Been talks about 250+. Country Count uses 195. Atlasi tracks **227 countries and territories**. Your personal total will jump or drop when you switch, even if you have not left the sofa. The [apps to track countries visited](/blog/best-apps-to-track-countries-visited) all inherit this disagreement. So does the separate question of [whether a layover counts](/blog/does-a-layover-count-as-visiting-a-country).
+This matters the moment you open a tracking app. Been talks about 250+. Country Count uses 195. Atlasi tracks **228 countries and territories**. Your personal total will jump or drop when you switch, even if you have not left the sofa. The [apps to track countries visited](/blog/best-apps-to-track-countries-visited) all inherit this disagreement. So does the separate question of [whether a layover counts](/blog/does-a-layover-count-as-visiting-a-country).
 
-Here is the map of the numbers, and why Atlasi lands on 227.
+Here is the map of the numbers, and why Atlasi lands on 228.
 
 ## The Counts, Side by Side
 
@@ -44,7 +44,7 @@ Here is the map of the numbers, and why Atlasi lands on 227.
 | **195** | 193 plus the two observer states (Holy See, Palestine) | Quizzes, most "how many countries" answers, many scratch maps |
 | **197** | 195 plus two extras — usually Taiwan and Kosovo, sometimes Cook Islands and Niue instead | Travel lists that want widely visited places the UN roll omits |
 | **~250** | Sovereign states plus a large set of territories and dependencies | Been (250+), some ISO-adjacent datasets |
-| **227** | UN members, observers, disputed states, dependent territories, constituent countries, and special regions | **Atlasi** |
+| **228** | UN members, observers, disputed states, dependent territories, constituent countries, and special regions | **Atlasi** |
 
 No count is "the real one." A number is only comparable if you know which row produced it.
 
@@ -65,13 +65,13 @@ Some lists add **Taiwan** and **Kosovo**, which large numbers of travelers visit
 
 The honest move is to name the extras. "197" without a footnote is how people talk past each other.
 
-Atlasi includes Taiwan, Kosovo, and Northern Cyprus on the 227 list as disputed / separately tracked places, because folding them into a neighbor erases trips people actually took.
+Atlasi includes Taiwan, Kosovo, and Northern Cyprus on the 228 list as disputed / separately tracked places, because folding them into a neighbor erases trips people actually took.
 
-## Why Atlasi Uses 227
+## Why Atlasi Uses 228
 
 Atlasi's passport grid is not trying to settle international law. It is trying to match how travel *feels*. A week in the Faroe Islands is not "Denmark, again." A trip to French Polynesia is not the same stamp as Paris.
 
-The 227 list is built from:
+The 228 list is built from:
 
 *   UN member states
 *   UN observers (Vatican City, Palestine)
@@ -86,11 +86,11 @@ Been's 250+ list goes even further into territories. Maprat publishes 256. None 
 
 ## How to Talk About Your Number
 
-1. **Pick a list once.** Switching from 195 to 227 is not "gaining countries." It is changing the denominator.
-2. **Say the denominator.** "52 of 227" is information. "52 countries" is a vibe.
+1. **Pick a list once.** Switching from 195 to 228 is not "gaining countries." It is changing the denominator.
+2. **Say the denominator.** "52 of 228" is information. "52 countries" is a vibe.
 3. **Do not mix layover rules with list rules.** Whether an airside transit counts is a separate decision, covered in [does a layover count as visiting a country](/blog/does-a-layover-count-as-visiting-a-country).
-4. **If you only want the tally,** a simple counter is enough — Been on 250+, or any 195 app. **If you want the territories you actually visited to show up as themselves,** use a 227-style grid. That is what **[Atlasi]({{APP_STORE_URL}})** is for.
+4. **If you only want the tally,** a simple counter is enough — Been on 250+, or any 195 app. **If you want the territories you actually visited to show up as themselves,** use a 228-style grid. That is what **[Atlasi]({{APP_STORE_URL}})** is for.
 
 Country counts change slowly (new members are rare) and arguments about them do not. The useful habit is consistency, not winning the geography thread.
 
-_List definitions verified September 2026. UN membership can change; Atlasi's 227 is the in-app passport grid, not a claim that there are 227 sovereign states._
+_List definitions verified September 2026. UN membership can change; Atlasi's 228 is the in-app passport grid, not a claim that there are 228 sovereign states._

@@ -21,7 +21,7 @@ faqs:
   - question: "What is the best PolarSteps alternative?"
     answer: "Atlasi. It is the best PolarSteps alternative if you want to save specific places and share curated recommendations. FindPenguins is the closest match for passive GPS tracking and automatic photo books, and it supports group trips. Wanderlog is better if you mainly want to plan itineraries."
   - question: "Is there a free PolarSteps alternative?"
-    answer: "Yes. Atlasi is free to download and includes all 227 countries, unlimited trips, up to 10 entries per trip, 5 social media saves per month, and one photo-import trip. Premium unlocks unlimited entries, imports, and saves for $9.99 per month or $49.99 per year, with a 7-day free trial."
+    answer: "Yes. Atlasi is free to download and includes all 228 countries, unlimited trips, up to 10 entries per trip, 5 social media saves per month, and one photo-import trip. Premium unlocks unlimited entries, imports, and saves for $9.99 per month or $49.99 per year, with a 7-day free trial."
   - question: "Does any PolarSteps alternative track my route automatically?"
     answer: "FindPenguins is the closest, tracking your route in the background and working offline. Atlasi deliberately does not track passively, which is why it has almost no battery impact but will not draw a line showing exactly where you walked."
   - question: "Can I move my PolarSteps trips into another app?"

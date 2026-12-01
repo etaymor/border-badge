@@ -1,5 +1,5 @@
 -- Seed file for country table
--- 227 countries/territories including:
+-- 228 countries/territories including:
 -- - UN member states
 -- - UN observers (Vatican, Palestine)
 -- - Disputed territories (Kosovo, Taiwan, Northern Cyprus)
@@ -112,6 +112,7 @@ INSERT INTO country (code, name, region, subregion, recognition) VALUES
 ('TT', 'Trinidad and Tobago', 'Americas', 'Caribbean', 'un_member'),
 ('AI', 'Anguilla', 'Americas', 'Caribbean', 'dependent_territory'),
 ('AW', 'Aruba', 'Americas', 'Caribbean', 'dependent_territory'),
+('CW', 'Curacao', 'Americas', 'Caribbean', 'dependent_territory'),
 ('VG', 'BVI', 'Americas', 'Caribbean', 'dependent_territory'),
 ('KY', 'Cayman Islands', 'Americas', 'Caribbean', 'dependent_territory'),
 ('GP', 'Guadeloupe', 'Americas', 'Caribbean', 'dependent_territory'),

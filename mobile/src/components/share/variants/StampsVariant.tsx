@@ -3,6 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 
 import { Text } from '@components/ui';
 import { colors, withAlpha } from '@constants/colors';
+import { TOTAL_WORLD_COUNTRIES } from '@constants/countryRarity';
 import { fonts } from '@constants/typography';
 
 import { getStampImage } from '../../../assets/stampImages';
@@ -31,8 +32,7 @@ export const StampsVariant = memo(function StampsVariant({ context }: VariantPro
   }, [visitedCountries]);
 
   const worldPercentage = useMemo(() => {
-    const totalWorldCountries = 227;
-    return Math.round((totalCountries / totalWorldCountries) * 100);
+    return Math.round((totalCountries / TOTAL_WORLD_COUNTRIES) * 100);
   }, [totalCountries]);
 
   const STAMP_SIZE = 105;

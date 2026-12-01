@@ -88,6 +88,6 @@ Decide once whether "I was six and we changed planes" belongs. Put the decision 
 
 That sentence will not satisfy the overnight-only crowd. It will survive a dinner conversation.
 
-If you want the countries that *do* count sitting on a grid of 227, with the actual places attached, **[download Atlasi]({{APP_STORE_URL}})**. If you only want the integer, a tap-to-fill counter is enough — just do not let the photos stamp Qatar for you.
+If you want the countries that *do* count sitting on a grid of 228, with the actual places attached, **[download Atlasi]({{APP_STORE_URL}})**. If you only want the integer, a tap-to-fill counter is enough — just do not let the photos stamp Qatar for you.
 
 _This is not immigration, tax, or visa advice. It is a consistency rule for a personal map._

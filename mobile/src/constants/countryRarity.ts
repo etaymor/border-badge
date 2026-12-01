@@ -292,13 +292,16 @@ export function estimateTravelerPercentile(countryCount: number): number {
 
 /**
  * Hardcoded country totals per continent.
- * Based on countries.sql seed data.
+ * Must match supabase/seed/countries.sql (guarded by countryTotals.test.ts).
  */
 export const CONTINENT_TOTALS: Record<string, number> = {
   Africa: 55,
-  Americas: 50,
+  Americas: 51,
   Asia: 52,
   Europe: 51,
   Oceania: 18,
   Antarctica: 1,
 };
+
+/** Total countries/territories in the full atlas (sum of CONTINENT_TOTALS). */
+export const TOTAL_WORLD_COUNTRIES = Object.values(CONTINENT_TOTALS).reduce((sum, n) => sum + n, 0);
