@@ -142,7 +142,7 @@ The useful twist: on Stippl the map is an index into itineraries and journal ent
 
 ## Where Atlasi Fits (and Does Not)
 
-Atlasi is **not** a scratch-off map. The home object is a passport grid of stamps for 227 countries and territories. You log Food, Stay, Place, and Experience entries, and you can import trips from geotagged photos.
+Atlasi is **not** a scratch-off map. The home object is a passport grid of stamps for 228 countries and territories. You log Food, Stay, Place, and Experience entries, and you can import trips from geotagged photos.
 
 If the search that brought you here was really "I want the foil," download Skratch or WanderMap. If the search was "I want the countries, and also the places I would tell a friend about," **[try Atlasi]({{APP_STORE_URL}})**.
 

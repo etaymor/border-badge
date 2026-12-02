@@ -3,7 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 
 import { Text } from '@components/ui';
 import { colors, withAlpha } from '@constants/colors';
-import { estimateTravelerPercentile } from '@constants/countryRarity';
+import { estimateTravelerPercentile, TOTAL_WORLD_COUNTRIES } from '@constants/countryRarity';
 import { fonts } from '@constants/typography';
 
 import { getStampImage } from '../../../assets/stampImages';
@@ -24,8 +24,7 @@ function StatsVariant({ context }: VariantProps) {
   );
 
   const worldPercentage = useMemo(() => {
-    const totalWorldCountries = 227; // From countries.sql
-    return Math.round((totalCountries / totalWorldCountries) * 100);
+    return Math.round((totalCountries / TOTAL_WORLD_COUNTRIES) * 100);
   }, [totalCountries]);
 
   // Filter to only show continents with visits

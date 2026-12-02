@@ -533,14 +533,14 @@ def test_classify_traveler_too_many_countries(
     """Test validation error when too many countries are provided."""
     app.dependency_overrides[get_current_user] = mock_auth_dependency(mock_user)
     try:
-        # Create a list with more than 227 countries
+        # Create a list with more than 228 countries
         countries = [f"X{i:03d}" for i in range(250)]
         response = client.post(
             "/classify/traveler",
             headers=auth_headers,
             json={"countries_visited": countries, "interest_tags": []},
         )
-        # Should fail Pydantic validation (max_length=227)
+        # Should fail Pydantic validation (max_length=228)
         assert response.status_code == 422
     finally:
         app.dependency_overrides.clear()
@@ -825,3 +825,21 @@ def test_generate_fallback_few_countries_mixed() -> None:
     # 2 countries from 2 regions - not enough for diversity types, not enough for count types
     assert traveler_type == "World Curious"
     assert "beginning" in rationale.lower()
+
+
+def test_request_accepts_every_seeded_country() -> None:
+    """A user who has visited every country in the seed must pass validation.
+
+    MAX_COUNTRIES is a hardcoded cap; this ties it to supabase/seed/countries.sql
+    so adding a country (e.g. Curacao) can't silently 422 a full passport.
+    """
+    import re
+    from pathlib import Path
+
+    from app.schemas.classification import TravelerClassificationRequest
+
+    seed = Path(__file__).resolve().parents[2] / "supabase/seed/countries.sql"
+    codes = re.findall(r"^\('([A-Z]{2})',", seed.read_text(), flags=re.MULTILINE)
+
+    request = TravelerClassificationRequest(countries_visited=codes)
+    assert len(request.countries_visited) == len(codes)

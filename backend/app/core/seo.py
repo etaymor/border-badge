@@ -21,7 +21,7 @@ LANDING_FAQS: list[dict[str, str]] = [
     {
         "question": "Is Atlasi really free to use?",
         "answer": (
-            "Atlasi is free to download and use. You can track all 227 countries,"
+            "Atlasi is free to download and use. You can track all 228 countries,"
             " create trips, and log up to 10 entries per trip at no cost. For"
             " unlimited entries, photo imports, and social saves, Atlasi Premium is"
             " available starting at $9.99/month or $49.99/year."
@@ -32,7 +32,7 @@ LANDING_FAQS: list[dict[str, str]] = [
         "answer": (
             "Atlasi Premium unlocks unlimited entries per trip, unlimited photo"
             " import trips, and unlimited social media saves each month. The free"
-            " tier includes tracking all 227 countries, creating trips, and up to 10"
+            " tier includes tracking all 228 countries, creating trips, and up to 10"
             " entries per trip. Premium is available monthly ($9.99) or annually"
             " ($49.99) with a 7-day free trial."
         ),
@@ -40,7 +40,7 @@ LANDING_FAQS: list[dict[str, str]] = [
     {
         "question": "How many countries can I track in the app?",
         "answer": (
-            "Atlasi includes all 227 countries and territories recognized worldwide."
+            "Atlasi includes all 228 countries and territories recognized worldwide."
             " From major nations to remote territories like the Faroe Islands and"
             " French Polynesia, every destination counts toward your travel"
             " collection."
@@ -188,14 +188,14 @@ def build_landing_seo(base_url: str) -> SEOContext:
     return SEOContext(
         title="Atlasi - Track Countries, Import Travel Photos & Log Trips",
         description=(
-            "Track 227 countries, import photos from your camera roll to create trips"
+            "Track 228 countries, import photos from your camera roll to create trips"
             " automatically, and log every place, meal, stay, and experience. Free to"
             " start on iOS."
         ),
         canonical_url=base_url,
         og_title="Atlasi - Track Countries, Import Travel Photos & Log Trips",
         og_description=(
-            "Track 227 countries, import travel photos to auto-create trips,"
+            "Track 228 countries, import travel photos to auto-create trips,"
             " and log every place, meal, stay, and experience."
         ),
         og_image=f"{base_url}/static/images/screens/og-image.png",

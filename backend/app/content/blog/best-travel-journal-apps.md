@@ -18,7 +18,7 @@ faqs:
   - question: "What is the best travel journal app?"
     answer: "Atlasi. It is the best travel journal if you journal by place and want to share recommendations afterwards. Day One is better for private, text-heavy daily writing. PolarSteps is better if you want a journal that maintains itself from your GPS route."
   - question: "Is there a free travel journal app?"
-    answer: "Atlasi is free to download and includes all 227 countries, unlimited trips, and up to 10 entries per trip, with photos and notes on each entry. Premium lifts the entry limit for $9.99 per month or $49.99 per year after a 7-day free trial. Day One and Journi also have free tiers with paid upgrades."
+    answer: "Atlasi is free to download and includes all 228 countries, unlimited trips, and up to 10 entries per trip, with photos and notes on each entry. Premium lifts the entry limit for $9.99 per month or $49.99 per year after a 7-day free trial. Day One and Journi also have free tiers with paid upgrades."
   - question: "Can I build a travel journal from trips I already took?"
     answer: "Yes. Atlasi's Photo Import scans your camera roll for photos with GPS data, groups nearby photos into location clusters, and suggests matching places from Google Maps. Confirm the ones you want and it creates trip entries with the photos attached. Free accounts get one photo-import trip."
   - question: "Are my travel journal entries private?"

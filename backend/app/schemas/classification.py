@@ -3,7 +3,7 @@
 from pydantic import BaseModel, Field, field_validator
 
 # Maximum number of countries in the database
-MAX_COUNTRIES = 227
+MAX_COUNTRIES = 228
 
 # Interest tag limits to prevent prompt injection / abuse
 MAX_INTEREST_TAGS = 10

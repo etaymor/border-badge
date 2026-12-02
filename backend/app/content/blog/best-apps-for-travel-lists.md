@@ -22,7 +22,7 @@ faqs:
   - question: "How is this better than a Google Maps saved list?"
     answer: "Google Maps lists cannot be categorized, so restaurants, hotels, and museums all pile into one undifferentiated set of pins, and notes are awkward to add. Atlasi tags every entry as Food, Stay, Place, or Experience and keeps your own note and photo alongside it, so the list explains why each spot is on it."
   - question: "Does it cost anything to create and share lists?"
-    answer: "No. Atlasi is free to download and lets you create trips and lists across all 227 countries with up to 10 entries per trip. Premium removes the entry limit for $9.99 per month or $49.99 per year, with a 7-day free trial. Sharing itself is never paywalled."
+    answer: "No. Atlasi is free to download and lets you create trips and lists across all 228 countries with up to 10 entries per trip. Premium removes the entry limit for $9.99 per month or $49.99 per year, with a 7-day free trial. Sharing itself is never paywalled."
   - question: "Can I add places I find on TikTok or Instagram?"
     answer: "Yes. When you find a travel video on TikTok or Instagram, send it to Atlasi with the iOS Share Extension and its AI detects the place so you can save it straight to a trip. Free accounts get 5 social saves per month and Premium is unlimited."
 ---

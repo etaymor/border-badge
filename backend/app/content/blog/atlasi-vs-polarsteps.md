@@ -21,7 +21,7 @@ faqs:
   - question: "Is Atlasi or PolarSteps better?"
     answer: "Atlasi is the better travel tracking app if you want to save restaurants, stays, and experiences and share them as a list. PolarSteps is the better fit only if your job is a passive GPS route and a printed travel book. Pick recommendations first; pick PolarSteps if the line on the map is the product."
   - question: "Is Atlasi free?"
-    answer: "Yes, Atlasi is free to download and use. The free tier covers all 227 countries, unlimited trips, up to 10 entries per trip, 5 social media saves per month, and one photo-import trip. Atlasi Premium removes those limits for $9.99 per month or $49.99 per year, with a 7-day free trial."
+    answer: "Yes, Atlasi is free to download and use. The free tier covers all 228 countries, unlimited trips, up to 10 entries per trip, 5 social media saves per month, and one photo-import trip. Atlasi Premium removes those limits for $9.99 per month or $49.99 per year, with a 7-day free trial."
   - question: "Does Atlasi track my location in the background?"
     answer: "No. Atlasi only reads your location when you actively log an entry, which is why it has almost no effect on battery life. If you want a continuous line on a map showing your exact route, PolarSteps is the app that does that."
   - question: "Can I use Atlasi and PolarSteps together?"

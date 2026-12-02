@@ -3,6 +3,8 @@
  * Defines which country recognition types are included in each tracking tier.
  */
 
+import { TOTAL_WORLD_COUNTRIES } from './countryRarity';
+
 export const TRACKING_PRESETS = {
   classic: {
     id: 'classic' as const,
@@ -31,7 +33,7 @@ export const TRACKING_PRESETS = {
   full_atlas: {
     id: 'full_atlas' as const,
     name: 'Everything',
-    count: 227,
+    count: TOTAL_WORLD_COUNTRIES,
     recognitionTypes: [
       'un_member',
       'territory',

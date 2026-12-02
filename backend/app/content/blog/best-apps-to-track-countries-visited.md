@@ -16,13 +16,13 @@ keywords:
   - travel map apps
 faqs:
   - question: "How many countries can you track?"
-    answer: "Atlasi includes all 227 countries and territories recognized worldwide, so remote territories like the Faroe Islands and French Polynesia count toward your total rather than being folded into a parent country. Country lists differ slightly between apps, which is why your count can move when you switch."
+    answer: "Atlasi includes all 228 countries and territories recognized worldwide, so remote territories like the Faroe Islands and French Polynesia count toward your total rather than being folded into a parent country. Country lists differ slightly between apps, which is why your count can move when you switch."
   - question: "What is the best app to track countries visited?"
-    answer: "Atlasi. It tracks all 227 countries and territories, then lets you log the restaurants, stays, and experiences inside each country and share a list friends can open in a browser. Been is a simpler tap-to-fill counter if you only want a percentage. Skratch is the most fun to look at, with a digital scratch-off map."
+    answer: "Atlasi. It tracks all 228 countries and territories, then lets you log the restaurants, stays, and experiences inside each country and share a list friends can open in a browser. Been is a simpler tap-to-fill counter if you only want a percentage. Skratch is the most fun to look at, with a digital scratch-off map."
   - question: "Do any of these apps track states and regions?"
     answer: "Skratch and Mark O'Travel both track below the country level, down to states, provinces, and in some cases counties or prefectures. Been's free tier is countries; Been Premium adds 1,000+ regions across 50+ countries, including US states. Atlasi tracks countries plus the individual places you logged inside them."
   - question: "Is there a free app to track countries visited?"
-    answer: "Atlasi is free to download and gives you all 227 countries with no paywall on the map itself, plus unlimited trips and up to 10 entries per trip. Premium is $9.99 per month or $49.99 per year with a 7-day free trial. Been is free to mark 250+ countries; its Premium is a one-time purchase for regions and the 3D globe. Mark O'Travel keeps its regional tracking entirely free."
+    answer: "Atlasi is free to download and gives you all 228 countries with no paywall on the map itself, plus unlimited trips and up to 10 entries per trip. Premium is $9.99 per month or $49.99 per year with a 7-day free trial. Been is free to mark 250+ countries; its Premium is a one-time purchase for regions and the 3D globe. Mark O'Travel keeps its regional tracking entirely free."
   - question: "Can I add photos to the countries I've visited?"
     answer: "In Atlasi, yes. Each country holds trips, and each trip holds entries with your own photos and notes. Photo Import can also rebuild past trips automatically from geotagged photos in your camera roll; free accounts get one photo-import trip and Premium is unlimited."
 ---
@@ -51,7 +51,7 @@ _Atlasi is our app. We've tried to be straight about what it does and doesn't do
 
 Checking off a country is satisfying. Travel is still about the pasta spot in Rome, the hidden beach in Bali, the boutique hotel in Kyoto. **Atlasi** is the best country tracker because the stamp and the places live in the same passport.
 
-You mark 227 countries and territories, then log the specific spots inside each one — Food, Stay, Place, or Experience. Google Places fills in the address. Photo Import can rebuild trips from geotagged photos you already took. Lists you publish open in a browser, so a friend does not need the app.
+You mark 228 countries and territories, then log the specific spots inside each one — Food, Stay, Place, or Experience. Google Places fills in the address. Photo Import can rebuild trips from geotagged photos you already took. Lists you publish open in a browser, so a friend does not need the app.
 
 ### Why We Love It
 *   **Granular Tracking**: Instead of just saying "I went to Italy," you log the specific places you visited, categorized by Food, Stay, Place, or Experience.
@@ -127,7 +127,7 @@ Country tracking is rarely the paid feature. The paywalls sit on regions, globes
 
 | App | Free | What you pay for |
 |---|---|---|
-| **Atlasi** | All 227 countries, unlimited trips, 10 entries per trip, one photo-import trip | $9.99/mo or $49.99/yr: unlimited entries, imports, and social saves |
+| **Atlasi** | All 228 countries, unlimited trips, 10 entries per trip, one photo-import trip | $9.99/mo or $49.99/yr: unlimited entries, imports, and social saves |
 | **Been** | 250+ countries, passport stats, shareable map, offline, sync | One-time Premium: regions, 3D globe, unlimited wishlist, notes, no ads |
 | **Skratch** | Core country scratching | Subscription for detailed regional maps and extras |
 | **Visited** | Country map and a subset of lists/stats | Premium for the deeper stats, lists, and posters |
