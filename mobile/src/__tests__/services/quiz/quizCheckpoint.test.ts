@@ -56,14 +56,10 @@ jest.mock('@services/quiz/quizAssets', () => ({
   recordQuizAssets: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock(
-  'expo-image-manipulator',
-  () => ({
-    manipulateAsync: jest.fn().mockResolvedValue({ uri: 'file:///prepared.jpg' }),
-    SaveFormat: { JPEG: 'jpeg' },
-  }),
-  { virtual: true }
-);
+jest.mock('expo-image-manipulator', () => ({
+  manipulateAsync: jest.fn().mockResolvedValue({ uri: 'file:///prepared.jpg' }),
+  SaveFormat: { JPEG: 'jpeg' },
+}));
 
 import { api } from '@services/api';
 import { getAllCountries, getHomeCountry } from '@services/countriesDb';

@@ -66,14 +66,10 @@ jest.mock('@services/quiz/quizHuntClock', () => ({
   createHuntClock: () => ({ executingMs: () => mockExecutingMs, stop: jest.fn() }),
 }));
 
-jest.mock(
-  'expo-image-manipulator',
-  () => ({
-    manipulateAsync: jest.fn().mockResolvedValue({ uri: 'file:///prepared.jpg' }),
-    SaveFormat: { JPEG: 'jpeg' },
-  }),
-  { virtual: true }
-);
+jest.mock('expo-image-manipulator', () => ({
+  manipulateAsync: jest.fn().mockResolvedValue({ uri: 'file:///prepared.jpg' }),
+  SaveFormat: { JPEG: 'jpeg' },
+}));
 
 import { api } from '@services/api';
 import { getAllCountries, getHomeCountry } from '@services/countriesDb';
