@@ -5,6 +5,7 @@ import datetime
 import html
 import logging
 import re
+import time
 from typing import Any
 from uuid import UUID
 
@@ -43,6 +44,7 @@ from app.core.quiz_image import card_etag, decode_card_photo, render_challenge_c
 from app.core.seo import (
     LANDING_FAQS,
     LANDING_GUIDE_SLUGS,
+    LLMS_TXT_SLUGS,
     build_landing_seo,
     build_landing_structured_data,
     build_list_seo,
@@ -50,6 +52,7 @@ from app.core.seo import (
     build_static_page_seo,
     build_trip_seo,
     seo_context,
+    share_text_is_indexable,
 )
 from app.core.share_view import CATEGORY_STYLES, build_share_view_model, category_style
 from app.core.urls import (
@@ -61,7 +64,7 @@ from app.db.session import SupabaseClient, get_supabase_client
 from app.main import limiter, templates
 from app.schemas.lists import PublicListEntry, PublicListView
 from app.schemas.public import PublicTripEntry, PublicTripView
-from app.schemas.share import ShareAuthor
+from app.schemas.share import ShareAuthor, ShareView
 from app.services.affiliate_links import (
     build_redirect_url,
     get_or_create_link_for_entry,
@@ -77,6 +80,14 @@ logger = logging.getLogger(__name__)
 def get_current_year() -> int:
     """Get current year for template footer."""
     return datetime.datetime.now(datetime.UTC).year
+
+
+def share_is_indexable(share: ShareView) -> bool:
+    """False for stub lists and trips that should not be search results."""
+    parts: list[str | None] = [share.title, share.subtitle, share.country_name]
+    for entry in share.entries:
+        parts.extend([entry.title, entry.note, entry.place_name])
+    return share_text_is_indexable(*parts)
 
 
 router = APIRouter(tags=["public"])
@@ -408,6 +419,7 @@ async def view_public_list(
     share.cover_image_url = resize_stored_url(
         share.cover_image_url, width=HERO_COVER_WIDTH
     )
+    indexable = share_is_indexable(share)
 
     response = templates.TemplateResponse(
         request=request,
@@ -428,10 +440,13 @@ async def view_public_list(
             "google_analytics_id": settings.google_analytics_id,
             **seo_context(seo),
             "has_hero": True,
+            "noindex": not indexable,
             "current_year": get_current_year(),
         },
     )
     response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=60"
+    if not indexable:
+        response.headers["X-Robots-Tag"] = "noindex, follow"
     return response
 
 
@@ -544,6 +559,7 @@ async def view_public_trip(
     share.cover_image_url = resize_stored_url(
         share.cover_image_url, width=HERO_COVER_WIDTH
     )
+    indexable = share_is_indexable(share)
 
     response = templates.TemplateResponse(
         request=request,
@@ -564,10 +580,13 @@ async def view_public_trip(
             "google_analytics_id": settings.google_analytics_id,
             **seo_context(seo),
             "has_hero": True,
+            "noindex": not indexable,
             "current_year": get_current_year(),
         },
     )
     response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=60"
+    if not indexable:
+        response.headers["X-Robots-Tag"] = "noindex, follow"
     return response
 
 
@@ -1295,10 +1314,12 @@ async def unsubscribe_email(
 async def robots_txt() -> PlainTextResponse:
     """Return robots.txt for search engines."""
     settings = get_settings()
-    # `Allow: /` already permits everything, so the Allow lines are
-    # documentation. The Disallow lines are the substantive part: /o/ is the
-    # affiliate redirect endpoint (a crawlable redirect chain off every list and
-    # blog page), and /unsubscribe/ exposes single-use tokenised URLs.
+    # `Allow: /` already permits everything, including GPTBot, ClaudeBot,
+    # PerplexityBot, and Google-Extended. The named groups repeat that so a
+    # crawler that only reads its own block still gets an allow. The Disallow
+    # lines are the substantive part: /o/ is the affiliate redirect endpoint
+    # (a crawlable redirect chain off every list and blog page), and
+    # /unsubscribe/ exposes single-use tokenised URLs.
     content = f"""User-agent: *
 Allow: /
 Allow: /blog
@@ -1307,9 +1328,80 @@ Allow: /t/
 Disallow: /o/
 Disallow: /unsubscribe/
 
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+# {settings.base_url}/llms.txt
 Sitemap: {settings.base_url}/sitemap.xml
 """
     return PlainTextResponse(content=content, media_type="text/plain")
+
+
+@router.get("/llms.txt", response_class=PlainTextResponse)
+async def llms_txt() -> PlainTextResponse:
+    """A short map of the site for answer engines."""
+    settings = get_settings()
+    base = settings.base_url.rstrip("/")
+    registry = get_registry()
+    lines = [
+        "# Atlasi",
+        "",
+        (
+            "> Atlasi is an iOS app that tracks 228 countries and territories,"
+            " imports trips from geotagged photos, and logs places, meals,"
+            " stays, and experiences."
+        ),
+        "",
+        (
+            "The passport grid is 228 countries and territories. Atlasi is free"
+            " to download on iPhone and iPad. Premium is $9.99 per month or"
+            " $49.99 per year after a 7-day trial."
+        ),
+        "",
+        "## Product",
+        (
+            f"- [Homepage]({base}/): Track countries visited, import travel"
+            " photos, and log trips."
+        ),
+    ]
+    if settings.app_store_url:
+        lines.append(
+            f"- [App Store]({settings.app_store_url}): Download Atlasi for iPhone and iPad."
+        )
+    lines.extend(["", "## Guides and comparisons"])
+    for slug in LLMS_TXT_SLUGS:
+        post = registry.by_slug.get(slug)
+        if post is None:
+            continue
+        lines.append(f"- [{post.title}]({base}/blog/{post.slug}): {post.description}")
+    lines.extend(
+        [
+            "",
+            "## More",
+            f"- [Blog]({base}/blog): All travel-app guides and comparisons.",
+            f"- [Guides]({base}/blog/category/guides): How-to and reference posts.",
+            (
+                f"- [Comparisons]({base}/blog/category/comparisons): Atlasi versus"
+                " other travel apps, and alternative roundups."
+            ),
+            f"- [Contact]({base}/contact): Reach the Atlasi team.",
+            f"- [Privacy]({base}/privacy): How Atlasi handles travel data.",
+        ]
+    )
+    response = PlainTextResponse(
+        content="\n".join(lines) + "\n", media_type="text/plain"
+    )
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
 
 
 def _sitemap_entry(
@@ -1329,13 +1421,48 @@ def _sitemap_entry(
     return "  <url>" + "".join(parts) + "</url>"
 
 
-@router.get("/sitemap.xml", response_class=PlainTextResponse)
-async def sitemap_xml() -> PlainTextResponse:
-    """Generate sitemap.xml for search engines."""
-    settings = get_settings()
-    db = get_supabase_client()
+def _embedded_entry_text(row: dict[str, Any], embed_key: str) -> list[str | None]:
+    """Titles and notes from a sitemap row's nested entries."""
+    embedded = row.get(embed_key) or []
+    if isinstance(embedded, dict):
+        embedded = [embedded]
+    snippets: list[str | None] = []
+    for item in embedded:
+        if not isinstance(item, dict):
+            continue
+        entry = item.get("entry") if embed_key == "list_entries" else item
+        if not isinstance(entry, dict) or entry.get("deleted_at"):
+            continue
+        snippets.append(entry.get("title"))
+        snippets.append(entry.get("notes"))
+    return snippets
 
-    base = settings.base_url
+
+def _share_row_is_indexable(
+    row: dict[str, Any], title_key: str, embed_key: str
+) -> bool:
+    """Keep slug-only rows. A loaded title is judged on its text.
+
+    Callers that select only a slug have not loaded the page, so dropping the
+    URL would be a guess. Production selects the title, description, and entry
+    text, and stubs fall out.
+    """
+    if title_key not in row:
+        return True
+    return share_text_is_indexable(
+        row.get(title_key),
+        row.get("description"),
+        *_embedded_entry_text(row, embed_key),
+    )
+
+
+_SITEMAP_CACHE_SECONDS = 3600
+_sitemap_cache: tuple[float, str] | None = None
+
+
+async def _build_sitemap_xml(base: str) -> str:
+    """Sitemap body. Blog lastmod comes from each post's updated date."""
+    db = get_supabase_client()
     urls = [_sitemap_entry(base, changefreq="weekly", priority="1.0")]
 
     # Blog entries come from the in-memory registry, so this adds no database
@@ -1377,31 +1504,36 @@ async def sitemap_xml() -> PlainTextResponse:
             _sitemap_entry(f"{base}/{page}", changefreq="yearly", priority="0.3")
         )
 
-    # All lists (all lists are public)
     lists = await db.get(
         "list",
         {
             "deleted_at": "is.null",
-            "select": "slug",
+            "select": (
+                "slug,name,description,"
+                "list_entries(entry:entry_id(title,notes,deleted_at))"
+            ),
         },
     )
     for lst in lists:
+        if not _share_row_is_indexable(lst, "name", "list_entries"):
+            continue
         urls.append(
             _sitemap_entry(
                 f"{base}/l/{lst['slug']}", changefreq="weekly", priority="0.6"
             )
         )
 
-    # Public trips
     trips = await db.get(
         "trip",
         {
             "share_slug": "not.is.null",
             "deleted_at": "is.null",
-            "select": "share_slug",
+            "select": "share_slug,name,entry(title,notes,deleted_at)",
         },
     )
     for trip in trips:
+        if not _share_row_is_indexable(trip, "name", "entry"):
+            continue
         urls.append(
             _sitemap_entry(
                 f"{base}/t/{trip['share_slug']}",
@@ -1410,10 +1542,34 @@ async def sitemap_xml() -> PlainTextResponse:
             )
         )
 
-    content = f"""<?xml version="1.0" encoding="UTF-8"?>
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 {chr(10).join(urls)}
 </urlset>"""
+
+
+@router.get("/sitemap.xml", response_class=PlainTextResponse)
+async def sitemap_xml() -> PlainTextResponse:
+    """Generate sitemap.xml for search engines.
+
+    Production caches the body for an hour. Generating it walks every public
+    list and trip, which is the slow part of the previous uncached response.
+    """
+    global _sitemap_cache
+
+    settings = get_settings()
+    now = time.monotonic()
+    cached = _sitemap_cache
+    if (
+        settings.is_production
+        and cached is not None
+        and now - cached[0] < _SITEMAP_CACHE_SECONDS
+    ):
+        content = cached[1]
+    else:
+        content = await _build_sitemap_xml(settings.base_url)
+        if settings.is_production:
+            _sitemap_cache = (now, content)
 
     response = PlainTextResponse(content=content, media_type="application/xml")
     response.headers["Cache-Control"] = "public, max-age=3600"

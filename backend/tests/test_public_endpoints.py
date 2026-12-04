@@ -8,6 +8,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 import app.api.public as public_module
 from app.core.blog import get_registry as blog_registry
@@ -16,7 +17,7 @@ from app.core.media import AVATAR_WIDTH
 from app.core.security import AuthUser, get_current_user
 from app.core.seo import LANDING_FAQS, LANDING_GUIDE_SLUGS
 from app.core.share_view import CATEGORY_STYLES
-from app.main import app
+from app.main import app, https_redirect_location, settings
 from app.schemas.share import MAP_NOTE_LIMIT
 from tests.conftest import (
     OTHER_USER_ID,
@@ -215,8 +216,9 @@ def test_landing_json_ld_includes_screenshot(client: TestClient) -> None:
     assert match, "landing page is missing its JSON-LD block"
     data = json.loads(match.group(1))
     app_node = next(n for n in data["@graph"] if n["@type"] == "MobileApplication")
+    base = get_settings().base_url.rstrip("/")
     assert app_node["screenshot"] == (
-        "http://localhost:8000/static/images/screens/passport-home.webp"
+        f"{base}/static/images/screens/passport-home.webp"
     )
 
 
@@ -420,6 +422,38 @@ def test_robots_txt(client: TestClient) -> None:
     assert "text/plain" in response.headers["content-type"]
     assert "User-agent:" in response.text
     assert "Allow:" in response.text
+
+
+def test_https_redirect_sends_forwarded_http_to_the_apex(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "base_url", "https://atlasi.app")
+
+    def _request(host: str, proto: str, path: str = "/blog") -> Request:
+        return Request(
+            {
+                "type": "http",
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": path,
+                "raw_path": path.encode(),
+                "query_string": b"utm=1",
+                "headers": [
+                    (b"host", host.encode()),
+                    (b"x-forwarded-proto", proto.encode()),
+                ],
+            }
+        )
+
+    assert (
+        https_redirect_location(_request("atlasi.app", "http"))
+        == "https://atlasi.app/blog?utm=1"
+    )
+    assert (
+        https_redirect_location(_request("www.atlasi.app", "http"))
+        == "https://atlasi.app/blog?utm=1"
+    )
+    assert https_redirect_location(_request("atlasi.app", "https")) is None
+    assert https_redirect_location(_request("localhost", "http", "/health")) is None
 
 
 # ============================================================================
@@ -1660,6 +1694,29 @@ def _entry_row(
     }
 
 
+def test_thin_share_page_is_noindex(
+    client: TestClient, mock_supabase_client: AsyncMock
+) -> None:
+    response = _list_page(
+        client,
+        mock_supabase_client,
+        [_entry_row(0)],
+        list_row={
+            "id": TEST_LIST_ID,
+            "owner_id": TEST_USER_ID,
+            "name": "Rrr",
+            "slug": "istanbul-abc123",
+            "description": None,
+            "created_at": "2024-01-01T00:00:00Z",
+            "trip": None,
+        },
+    )
+    assert response.status_code == 200
+    assert 'name="robots" content="noindex, follow"' in response.text
+    assert response.headers["X-Robots-Tag"] == "noindex, follow"
+    assert 'property="og:image"' in response.text
+
+
 def test_share_rows_alternate_image_side(
     client: TestClient, mock_supabase_client: AsyncMock
 ) -> None:
@@ -2654,7 +2711,8 @@ def test_static_pages_now_emit_canonical(client: TestClient, page: str) -> None:
     """These pages previously had OG tags but no canonical URL."""
     response = client.get(f"/{page}")
     assert response.status_code == 200
-    assert f'rel="canonical" href="http://localhost:8000/{page}"' in response.text
+    base = get_settings().base_url.rstrip("/")
+    assert f'rel="canonical" href="{base}/{page}"' in response.text
 
 
 def test_landing_og_type_is_website(client: TestClient) -> None:
@@ -2668,4 +2726,44 @@ def test_header_nav_anchors_are_rooted(client: TestClient) -> None:
 
 
 def test_blog_is_linked_from_the_footer(client: TestClient) -> None:
-    assert 'href="/blog"' in client.get("/privacy").text
+    text = client.get("/privacy").text
+    assert 'href="/blog"' in text
+    assert 'href="/blog/category/guides"' in text
+    assert 'href="/blog/category/comparisons"' in text
+    assert 'href="/blog/best-apps-to-track-countries-visited"' in text
+
+
+def test_sitemap_omits_thin_shares(
+    client: TestClient,
+    mock_supabase_client: AsyncMock,
+) -> None:
+    """A stub list stays out of the sitemap. A page with real text stays in."""
+    rich = "word " * 220
+    mock_supabase_client.get.side_effect = supabase_tables(
+        list=[
+            {"slug": "rrr-06012ef9", "name": "Rrr", "description": None},
+            {
+                "slug": "cdmx-274f8b81",
+                "name": "Mexico City",
+                "description": rich,
+                "list_entries": [
+                    {"entry": {"title": "Contramar", "notes": rich, "deleted_at": None}}
+                ],
+            },
+        ],
+        trip=[
+            {"share_slug": "empty-trip", "name": "X"},
+            {
+                "share_slug": "tokyo-583217ba",
+                "name": "Tokyo",
+                "entry": [{"title": "Sushi", "notes": rich, "deleted_at": None}],
+            },
+        ],
+    )
+    with patch("app.api.public.get_supabase_client", return_value=mock_supabase_client):
+        response = client.get("/sitemap.xml")
+
+    assert "/l/rrr-06012ef9" not in response.text
+    assert "/t/empty-trip" not in response.text
+    assert "/l/cdmx-274f8b81" in response.text
+    assert "/t/tokyo-583217ba" in response.text

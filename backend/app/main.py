@@ -414,6 +414,36 @@ class WwwToApexMiddleware(BaseHTTPMiddleware):
         return RedirectResponse(url=location, status_code=301)
 
 
+def https_redirect_location(request: Request) -> str | None:
+    """HTTPS apex URL when a proxy forwarded plain HTTP for the public host.
+
+    Internal health checks hit the container over HTTP and do not send
+    X-Forwarded-Proto, so they are left alone. http://www is sent to the apex
+    in the same hop, instead of www-then-https.
+    """
+    forwarded = request.headers.get("x-forwarded-proto", "")
+    proto = forwarded.split(",")[0].strip().lower()
+    if proto != "http":
+        return None
+    public = urlsplit(settings.base_url)
+    if (public.scheme or "").lower() != "https" or not public.netloc:
+        return None
+    host = request.headers.get("host", "").split(":", 1)[0].lower()
+    apex = (public.hostname or "").lower()
+    if not apex or host not in {apex, f"www.{apex}"}:
+        return None
+    return urlunsplit(("https", public.netloc, request.url.path, request.url.query, ""))
+
+
+class HttpsRedirectMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
+        if settings.is_production:
+            location = https_redirect_location(request)
+            if location is not None:
+                return RedirectResponse(url=location, status_code=301)
+        return await call_next(request)
+
+
 class HeadAsGetMiddleware:
     """Serve HEAD through the GET handlers, then drop the body.
 
@@ -527,6 +557,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(TrailingSlashCanonicalizeMiddleware)
 app.add_middleware(HeadAsGetMiddleware)
 app.add_middleware(WwwToApexMiddleware)
+app.add_middleware(HttpsRedirectMiddleware)
 
 # Configure CORS
 app.add_middleware(

@@ -152,14 +152,30 @@ def test_roundups_rank_atlasi_first() -> None:
         assert "not our #1 pick" not in text, name
 
 
-def test_posts_are_dated_september_2026() -> None:
-    """Visible bylines come from `published`. An older published date plus a
-    newer `updated` still shows the old month on the page."""
+REFRESHED_DECEMBER_2026 = {
+    "best-apps-to-track-countries-visited.md",
+    "best-apps-that-track-countries-from-photos.md",
+    "best-been-app-alternatives.md",
+    "best-digital-scratch-off-map-apps.md",
+    "best-polarsteps-alternatives.md",
+    "best-travel-tracking-apps-2026.md",
+    "atlasi-vs-polarsteps.md",
+    "does-a-layover-count-as-visiting-a-country.md",
+    "how-many-countries-are-there.md",
+}
+
+
+def test_posts_keep_their_publish_date() -> None:
+    """`published` stays the original date. Freshness lives on `updated`, which
+    is what the sitemap lastmod and the visible Updated line use."""
     for path in POST_FILES:
         text = path.read_text(encoding="utf-8")
         assert "published: 2026-09-15" in text, path.name
-        assert "updated: 2026-09-15" in text, path.name
         assert "verified July 2026" not in text, path.name
+        if path.name in REFRESHED_DECEMBER_2026:
+            assert "updated: 2026-12-04" in text, path.name
+        else:
+            assert "updated: 2026-09-15" in text, path.name
 
 
 def test_compiled_css_includes_blog_rules() -> None:

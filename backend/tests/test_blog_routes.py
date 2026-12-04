@@ -126,13 +126,15 @@ def test_mid_cta_renders_before_the_article_body(client: TestClient, registry) -
 def test_post_has_canonical_and_article_og_type(client: TestClient, registry) -> None:
     post = registry.posts[0]
     text = client.get(f"/blog/{post.slug}").text
-    assert f'rel="canonical" href="http://localhost:8000/blog/{post.slug}"' in text
+    base = get_settings().base_url.rstrip("/")
+    assert f'rel="canonical" href="{base}/blog/{post.slug}"' in text
     assert 'og:type" content="article"' in text
 
 
 def test_post_structured_data(client: TestClient, registry) -> None:
     post = registry.posts[0]
-    graph = extract_json_ld(client.get(f"/blog/{post.slug}").text)["@graph"]
+    text = client.get(f"/blog/{post.slug}").text
+    graph = extract_json_ld(text)["@graph"]
     types = [node["@type"] for node in graph]
     assert types == ["Organization", "BlogPosting", "BreadcrumbList", "FAQPage"]
 
@@ -143,7 +145,16 @@ def test_post_structured_data(client: TestClient, registry) -> None:
 
     breadcrumbs = graph[2]["itemListElement"]
     assert [b["position"] for b in breadcrumbs] == [1, 2, 3, 4]
-    assert breadcrumbs[-1]["item"].endswith(f"/blog/{post.slug}")
+    assert [b["name"] for b in breadcrumbs] == [
+        "Home",
+        "Blog",
+        post.category_label,
+        post.title,
+    ]
+    assert breadcrumbs[1]["item"].endswith("/blog")
+    assert "item" not in breadcrumbs[-1]
+    assert f'aria-current="page">{html_lib.escape(post.title)}</span>' in text
+    assert "By Atlasi" in text
 
 
 def test_post_faq_accordion_matches_structured_data(
@@ -224,6 +235,19 @@ def test_robots_allows_blog_and_blocks_redirects(client: TestClient) -> None:
     assert "Allow: /blog" in text
     assert "Disallow: /o/" in text
     assert "Disallow: /unsubscribe/" in text
+    assert "User-agent: GPTBot" in text
+    assert "User-agent: ClaudeBot" in text
+    assert "/llms.txt" in text
+
+
+def test_llms_txt_lists_ranking_guides(client: TestClient) -> None:
+    text = client.get("/llms.txt").text
+    assert text.startswith("# Atlasi")
+    assert "228 countries and territories" in text
+    assert "/blog/best-apps-to-track-countries-visited" in text
+    assert "/blog/best-polarsteps-alternatives" in text
+    assert "/blog/does-a-layover-count-as-visiting-a-country" in text
+    assert "text/plain" in client.get("/llms.txt").headers["content-type"]
 
 
 # ---------------------------------------------------------------------------

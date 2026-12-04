@@ -1,10 +1,10 @@
 ---
 title: "How Many Countries Are There in the World? 193, 195, 197, or 228"
 seo_title: "How Many Countries Are There in the World?"
-description: "Why country counts disagree: 193 UN members, 195 with observers, 197 with extras, and Atlasi's 228 countries and territories. Pick a list and stay on it."
+description: "There are 193 UN countries, 195 with observer states, and 228 on Atlasi's list. Use 195 in conversation, and 228 when territories should count."
 category: guides
 published: 2026-09-15
-updated: 2026-09-15
+updated: 2026-12-04
 tags:
   - Country tracking
   - Geography
@@ -30,9 +30,9 @@ faqs:
     answer: "Say the number and the list. '47 of 195' and '47 of 228' are different claims. If you want a defensible dinner-party figure, 195 is the one other people assume. If you want credit for territories you actually spent time in, use a territory-inclusive list like Atlasi's 228 and name it."
 ---
 
-Ask three travelers how many countries there are and you will get three integers. None of them is making it up. They are using different lists.
+There are 193 United Nations member countries. The number people usually mean is 195: those 193 plus the two UN observer states, Vatican City and Palestine. Atlasi tracks 228 countries and territories, so places like the Faroe Islands and French Polynesia count on their own.
 
-This matters the moment you open a tracking app. Been talks about 250+. Country Count uses 195. Atlasi tracks **228 countries and territories**. Your personal total will jump or drop when you switch, even if you have not left the sofa. The [apps to track countries visited](/blog/best-apps-to-track-countries-visited) all inherit this disagreement. So does the separate question of [whether a layover counts](/blog/does-a-layover-count-as-visiting-a-country).
+Ask three travelers how many countries there are and you will get three integers. None of them is making it up. They are using different lists. Been talks about 250+. Country Count uses 195. Your personal total will jump or drop when you switch apps, even if you have not left the sofa. The [apps to track countries visited](/blog/best-apps-to-track-countries-visited) all inherit this disagreement. So does the question of [whether a layover counts](/blog/does-a-layover-count-as-visiting-a-country).
 
 Here is the map of the numbers, and why Atlasi lands on 228.
 
