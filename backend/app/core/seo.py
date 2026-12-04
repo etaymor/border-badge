@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from app.core.markdown import count_words
 from app.schemas.blog import (
     BLOG_CATEGORIES,
     DEFAULT_OG_IMAGE_PATH,
@@ -113,10 +114,29 @@ LANDING_FAQS: list[dict[str, str]] = [
 ]
 
 LANDING_GUIDE_SLUGS: tuple[str, ...] = (
-    "best-travel-tracking-apps-2026",
     "best-apps-to-track-countries-visited",
+    "best-apps-that-track-countries-from-photos",
+    "best-digital-scratch-off-map-apps",
+    "best-been-app-alternatives",
     "best-polarsteps-alternatives",
+    "atlasi-vs-polarsteps",
 )
+
+# Pages answer engines should be pointed at. The homepage guide grid is a
+# subset of this; llms.txt lists the whole set.
+LLMS_TXT_SLUGS: tuple[str, ...] = (
+    *LANDING_GUIDE_SLUGS,
+    "best-travel-tracking-apps-2026",
+    "best-travel-journal-apps",
+    "atlasi-vs-been",
+    "does-a-layover-count-as-visiting-a-country",
+    "how-many-countries-are-there",
+)
+
+# Shared lists and trips under this many words are stubs (a title like "Rrr",
+# a handful of place names). They stay reachable for the person who was sent
+# the link, and they stay out of the index.
+MIN_INDEXABLE_SHARE_WORDS = 200
 
 LANDING_SCREENSHOT_PATH = "/static/images/screens/passport-home.webp"
 
@@ -141,14 +161,30 @@ def build_faq_page(faqs: list[dict[str, str]]) -> dict[str, Any]:
 
 
 def build_breadcrumbs(trail: list[tuple[str, str]]) -> dict[str, Any]:
-    """BreadcrumbList from (name, url) pairs, 1-indexed."""
-    return {
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-            {"@type": "ListItem", "position": index, "name": name, "item": url}
-            for index, (name, url) in enumerate(trail, start=1)
-        ],
-    }
+    """BreadcrumbList from (name, url) pairs, 1-indexed.
+
+    The current page keeps ``name`` and omits ``item``. URL Inspection reports
+    the last crumb as "Unnamed item" when that crumb's ``item`` is the page
+    being inspected and the name only sits beside the URL.
+    """
+    last = len(trail)
+    elements: list[dict[str, Any]] = []
+    for index, (name, url) in enumerate(trail, start=1):
+        element: dict[str, Any] = {
+            "@type": "ListItem",
+            "position": index,
+            "name": name,
+        }
+        if index != last:
+            element["item"] = url
+        elements.append(element)
+    return {"@type": "BreadcrumbList", "itemListElement": elements}
+
+
+def share_text_is_indexable(*parts: str | None) -> bool:
+    """True when a public list or trip has enough text to be a search result."""
+    text = " ".join(part for part in parts if part)
+    return count_words(text) >= MIN_INDEXABLE_SHARE_WORDS
 
 
 def build_organization(base_url: str) -> dict[str, Any]:
@@ -257,7 +293,7 @@ def build_list_seo(
         canonical_url=f"{base_url}/l/{list_slug}",
         og_title=list_name,
         og_description=meta_description[:200],
-        og_image=cover_image_url,
+        og_image=cover_image_url or f"{base_url}{DEFAULT_OG_IMAGE_PATH}",
         og_type="article",
     )
 
@@ -285,7 +321,7 @@ def build_trip_seo(
         canonical_url=f"{base_url}/t/{share_slug}",
         og_title=og_title,
         og_description=description,
-        og_image=cover_image_url,
+        og_image=cover_image_url or f"{base_url}{DEFAULT_OG_IMAGE_PATH}",
         og_type="article",
     )
 
@@ -350,25 +386,13 @@ def build_share_structured_data(
             "name": share.author.display_name,
         }
 
-    breadcrumbs: dict[str, Any] = {
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-            {
-                "@type": "ListItem",
-                "position": 1,
-                "name": "Home",
-                "item": base_url,
-            },
-            {
-                "@type": "ListItem",
-                "position": 2,
-                "name": share.title,
-                "item": canonical_url,
-            },
+    return {
+        "@context": "https://schema.org",
+        "@graph": [
+            item_list,
+            build_breadcrumbs([("Home", base_url), (share.title, canonical_url)]),
         ],
     }
-
-    return {"@context": "https://schema.org", "@graph": [item_list, breadcrumbs]}
 
 
 # ---------------------------------------------------------------------------

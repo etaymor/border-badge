@@ -14,10 +14,14 @@
       <a href="/blog">Blog</a>
       <span aria-hidden="true">/</span>
       <a href="/blog/category/{{ post.category }}">{{ category_label }}</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{{ post.title }}</span>
     </nav>
 
     <h1>{{ post.title }}</h1>
     <p class="post-meta">
+      <span>By {{ post.meta.author }}</span>
+      <span aria-hidden="true">&middot;</span>
       <time datetime="{{ post.published.isoformat() }}">
         {{ post.published.strftime('%B %-d, %Y') }}
       </time>

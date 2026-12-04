@@ -1,10 +1,10 @@
 ---
 title: "Does a Layover Count as Visiting a Country?"
-seo_title: "Does a Layover Count as a Country Visit?"
-description: "Airport layover, immigration stamp, overnight, drive-through: a practical rule for what counts as visiting a country, and how to mark it in a tracker."
+seo_title: "Does a Layover Count as Visiting a Country?"
+description: "A layover counts as visiting a country only if you leave the airside zone. A gate connection does not. A stamp, a city trip, or a night on the ground does."
 category: guides
 published: 2026-09-15
-updated: 2026-09-15
+updated: 2026-12-04
 tags:
   - Country tracking
   - Guides
@@ -30,11 +30,11 @@ faqs:
     answer: "Do not stamp the country from a photo cluster unless you actually went landside. Photo Import groups geotagged shots and suggests places; skip the airport-only clusters. If you did leave the airport, log the country and, if you have one, the lounge, hotel, or city place you used. Childhood trips with no photos can be stamped by hand."
 ---
 
+A layover counts as visiting a country only if you left the airside transit zone. Sitting at a gate in Doha or Frankfurt without clearing immigration is a connection, not a visit. A passport stamp, a train into the city, or a night on the ground counts.
+
 There is no ICAO officer who will audit your country count. There is only you, a map, and the friend who says "that does not count" when you mention a 90-minute connection in Istanbul.
 
-The argument is older than apps. Passport-stamp collectors, UN-list purists, and "I only count overnights" travelers have been talking past each other for decades. A tracking app does not resolve it. It just makes the number public.
-
-This is a practical rule set you can apply in any tracker, including the [apps to track countries visited](/blog/best-apps-to-track-countries-visited). It is separate from [how many countries exist](/blog/how-many-countries-are-there) — that is a list problem. This is a *visit* problem.
+This rule works in any tracker, including the [apps to track countries visited](/blog/best-apps-to-track-countries-visited). It is separate from [how many countries exist](/blog/how-many-countries-are-there) — that is a list problem. This is a *visit* problem.
 
 ## Pick a Rule, Then Freeze It
 
