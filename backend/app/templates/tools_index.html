@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="tool-page tools-index">
+  <header class="tool-hero">
+    <nav class="blog-breadcrumb" aria-label="Breadcrumb">
+      <a href="/">Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Free Maps</span>
+    </nav>
+    <p class="tool-eyebrow">Free travel tools</p>
+    <h1 class="tool-title">Free travel maps</h1>
+    <p class="tool-subtitle">
+      Color in the countries and states you have been to, count your total, and
+      download your map to share. No account and nothing to install; your map
+      saves in this browser.
+    </p>
+  </header>
+
+  <h2 class="tools-section-heading">Start with the big picture</h2>
+  <div class="tool-card-grid tool-card-grid--flagship">
+    {% for tool in flagship_tools %}
+    <a class="tool-card tool-card--flagship" href="{{ tool.path }}">
+      <span class="tool-card-count">{{ tool.default_mode.label }}</span>
+      <span class="tool-card-title">{{ tool.name }}</span>
+      <span class="tool-card-body">{{ tool.hero_subtitle }}</span>
+      <span class="tool-card-cta">Open the map</span>
+    </a>
+    {% endfor %}
+  </div>
+
+  <h2 class="tools-section-heading">Zoom in on a region</h2>
+  <div class="tool-card-grid">
+    {% for tool in regional_tools %}
+    <a class="tool-card" href="{{ tool.path }}">
+      <span class="tool-card-count">{{ tool.default_mode.label }}</span>
+      <span class="tool-card-title">{{ tool.name }}</span>
+    </a>
+    {% endfor %}
+  </div>
+
+  <section class="tools-how" aria-labelledby="tools-how-heading">
+    <h2 id="tools-how-heading" class="tools-section-heading">How the maps work</h2>
+    <ol class="tools-steps">
+      <li>
+        <p class="tools-step-title">Click to mark</p>
+        <p>Tap a country or state once to mark it visited, or switch to Want to Go to build a wish list. Tiny islands and microstates get their own dots.</p>
+      </li>
+      <li>
+        <p class="tools-step-title">Pick your count</p>
+        <p>Count against the 195 UN countries or all 228 destinations Atlasi tracks, or the 50 states with or without DC and the territories.</p>
+      </li>
+      <li>
+        <p class="tools-step-title">Save and share</p>
+        <p>Your map saves in this browser and every country map shares one list. Download a PNG or copy a link that reopens your exact map.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="post-cta tool-cta">
+    <div class="post-cta-layout">
+      <div class="post-cta-copy">
+        <p class="post-cta-kicker">Free on the App Store</p>
+        <p class="post-cta-title">Keep your map in your pocket</p>
+        <p class="post-cta-sub">Atlasi keeps a passport grid of all 228 countries and territories, builds trips from your camera roll, and saves every place you went. Free on iPhone.</p>
+        <a href="{{ app_store_url | safe_external_url or '#download' }}"
+           class="cta-button"
+           data-track-location="tools_index_cta">Download Free on iOS</a>
+      </div>
+      <div class="post-cta-device">
+        <div class="phone-frame phone-frame--sm">
+          <picture>
+            <source srcset="{{ url_for('static', path='images/screens/passport-home.webp') }}" type="image/webp">
+            <img src="{{ url_for('static', path='images/screens/passport-home.png') }}"
+                 alt="Atlasi passport grid of visited country stamps"
+                 width="834"
+                 height="1813"
+                 loading="lazy"
+                 decoding="async">
+          </picture>
+        </div>
+      </div>
+    </div>
+  </section>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/ld+json" nonce="{{ request.state.csp_nonce }}">
+{{ structured_data | tojson }}
+</script>
+{% endblock %}

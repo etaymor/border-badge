@@ -32,6 +32,7 @@ const CSS_FILES = [
   'pages/contact.css',
   'pages/blog.css',
   'pages/quiz.css',
+  'pages/tools.css',
   'responsive.css',
 ];
 

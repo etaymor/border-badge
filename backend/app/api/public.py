@@ -31,6 +31,7 @@ from app.core.blog import get_registry
 from app.core.config import get_settings
 from app.core.http_client import get_http_client
 from app.core.kml import KML_MEDIA_TYPE, Placemark, build_kml
+from app.core.map_tools import MAP_TOOLS, TOOLS_PATH
 from app.core.media import (
     AVATAR_WIDTH,
     ENTRY_IMAGE_WIDTH,
@@ -1323,6 +1324,7 @@ async def robots_txt() -> PlainTextResponse:
     content = f"""User-agent: *
 Allow: /
 Allow: /blog
+Allow: /tools
 Allow: /l/
 Allow: /t/
 Disallow: /o/
@@ -1377,6 +1379,14 @@ async def llms_txt() -> PlainTextResponse:
         lines.append(
             f"- [App Store]({settings.app_store_url}): Download Atlasi for iPhone and iPad."
         )
+    lines.extend(["", "## Free interactive maps"])
+    lines.append(
+        f"- [Free Travel Maps]({base}{TOOLS_PATH}): Interactive countries and"
+        " US states visited maps, free in any browser."
+    )
+    for tool in MAP_TOOLS:
+        if tool.is_flagship:
+            lines.append(f"- [{tool.name}]({base}{tool.path}): {tool.meta_description}")
     lines.extend(["", "## Guides and comparisons"])
     for slug in LLMS_TXT_SLUGS:
         post = registry.by_slug.get(slug)
@@ -1496,6 +1506,25 @@ async def _build_sitemap_xml(base: str) -> str:
                     lastmod=post.updated,
                     changefreq="monthly",
                     priority="0.7",
+                )
+            )
+
+    if MAP_TOOLS:
+        urls.append(
+            _sitemap_entry(
+                f"{base}{TOOLS_PATH}",
+                lastmod=max(tool.updated for tool in MAP_TOOLS),
+                changefreq="monthly",
+                priority="0.8",
+            )
+        )
+        for tool in MAP_TOOLS:
+            urls.append(
+                _sitemap_entry(
+                    f"{base}{tool.path}",
+                    lastmod=tool.updated,
+                    changefreq="monthly",
+                    priority="0.9" if tool.is_flagship else "0.8",
                 )
             )
 

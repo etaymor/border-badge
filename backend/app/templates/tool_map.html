@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% import "_blog_card.html" as cards %}
+
+{% set default_mode = tool.default_mode %}
+{% set noun = "states" if tool.is_us_map else "countries" %}
+
+{% block content %}
+<article class="tool-page">
+  <header class="tool-hero">
+    {# Matches the BreadcrumbList in the JSON-LD item for item. #}
+    <nav class="blog-breadcrumb" aria-label="Breadcrumb">
+      <a href="/">Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/tools">Free Maps</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{{ tool.short_name }}</span>
+    </nav>
+    <p class="tool-eyebrow">{{ tool.hero_eyebrow }}</p>
+    <h1 class="tool-title">{{ tool.name }}</h1>
+    <p class="tool-subtitle">{{ tool.hero_subtitle }}</p>
+    <p class="tool-updated">
+      Updated <time datetime="{{ tool.updated.isoformat() }}">{{ tool.updated.strftime('%B %-d, %Y') }}</time>
+    </p>
+  </header>
+
+  <section class="map-tool" data-map-tool aria-label="{{ tool.name }}">
+    <dl class="map-stats">
+      <div class="map-stat">
+        <dt>Visited</dt>
+        <dd data-stat="visited">0 / {{ default_mode.codes | length }}</dd>
+      </div>
+      <div class="map-stat">
+        <dt>Percentage</dt>
+        <dd data-stat="percent">0%</dd>
+      </div>
+      <div class="map-stat">
+        <dt>Want to Go</dt>
+        <dd data-stat="want">0</dd>
+      </div>
+      {% if tool.is_us_map %}
+      <div class="map-stat">
+        <dt>US Regions</dt>
+        <dd data-stat="regions">0 / 4</dd>
+      </div>
+      {% else %}
+      <div class="map-stat">
+        <dt>Traveler Rank</dt>
+        <dd data-stat="rank">&ndash;</dd>
+      </div>
+      <div class="map-stat">
+        <dt>Rarest Stamp</dt>
+        <dd data-stat="rarest">&ndash;</dd>
+      </div>
+      {% endif %}
+    </dl>
+
+    <div class="map-toolbar">
+      {% if tool.modes | length > 1 %}
+      <div class="map-segment" role="group" aria-label="Count against">
+        {% for mode in tool.modes %}
+        <button type="button" class="map-segment-btn{% if mode.id == tool.default_mode_id %} is-active{% endif %}"
+                data-mode="{{ mode.id }}"
+                aria-pressed="{{ 'true' if mode.id == tool.default_mode_id else 'false' }}">{{ mode.label }}</button>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="map-segment" role="group" aria-label="Clicking the map will">
+        <button type="button" class="map-segment-btn is-active" data-click-mode="visited" aria-pressed="true">Mark Visited</button>
+        <button type="button" class="map-segment-btn" data-click-mode="want" aria-pressed="false">Mark Want to Go</button>
+      </div>
+      <div class="map-actions">
+        <button type="button" class="map-action-btn map-action-btn--primary" data-action="download">Download PNG</button>
+        <button type="button" class="map-action-btn" data-action="copy">Copy Link</button>
+        <button type="button" class="map-action-btn" data-action="reset">Reset</button>
+      </div>
+    </div>
+    <p class="map-mode-note" data-mode-note>{{ default_mode.description }}</p>
+    <p class="map-status" role="status" aria-live="polite" data-status></p>
+
+    <div class="map-stage">
+      {# role="group", not role="img": an img's children are presentational, which
+         would hide every clickable shape from screen readers. #}
+      <svg class="visited-map-svg" viewBox="{{ tool.view_box }}" role="group"
+           aria-label="Interactive map of {{ tool.short_name if tool.short_name != 'World' else 'the world' }}. Select a place to mark it visited or want to go."
+           data-dot-radius="{{ tool.dot_radius }}">
+        {% set vb = tool.view_box.split() %}
+        <rect class="map-ocean" x="{{ vb[0] }}" y="{{ vb[1] }}" width="{{ vb[2] }}" height="{{ vb[3] }}" />
+        <g class="map-context" aria-hidden="true">
+          {% for d in layers.context %}
+          <path class="map-context-land" d="{{ d }}" />
+          {% endfor %}
+        </g>
+        <g class="map-regions">
+          {% for shape in layers.regions %}
+          <path class="map-region" data-code="{{ shape.item.code }}" tabindex="0" role="button"
+                aria-label="{{ shape.item.name }}" aria-pressed="false" d="{{ shape.d }}" />
+          {% endfor %}
+        </g>
+        <g class="map-dots">
+          {% for shape in layers.dots %}
+          <circle class="map-dot" data-code="{{ shape.item.code }}" tabindex="0" role="button"
+                  aria-label="{{ shape.item.name }}" aria-pressed="false"
+                  cx="{{ shape.cx }}" cy="{{ shape.cy }}" r="{{ tool.dot_radius }}" />
+          {% if shape.inset %}
+          <text class="map-inset-label" data-label-for="{{ shape.item.code }}" aria-hidden="true"
+                x="{{ shape.cx }}" y="{{ shape.cy + tool.dot_radius + 14 }}" text-anchor="middle">{{ shape.item.code }}</text>
+          {% endif %}
+          {% endfor %}
+          {% if layers.dots | selectattr('inset') | list %}
+          {% set first_inset = layers.dots | selectattr('inset') | first %}
+          <text class="map-inset-caption" aria-hidden="true"
+                x="{{ first_inset.cx - tool.dot_radius - 12 }}" y="{{ first_inset.cy + 4 }}" text-anchor="end">US territories</text>
+          {% endif %}
+        </g>
+      </svg>
+      <p class="map-readout" aria-hidden="true" data-readout>Select a place on the map</p>
+      <ul class="map-legend" aria-label="Legend">
+        <li><span class="legend-swatch legend-swatch--visited" aria-hidden="true"></span>Visited</li>
+        <li><span class="legend-swatch legend-swatch--want" aria-hidden="true"></span>Want to go</li>
+        <li><span class="legend-swatch legend-swatch--none" aria-hidden="true"></span>Not yet</li>
+      </ul>
+    </div>
+
+    <section class="map-checklist" aria-labelledby="checklist-heading">
+      <div class="checklist-header">
+        <h2 id="checklist-heading">Checklist</h2>
+        <label class="checklist-search">
+          <span class="visually-hidden">Search {{ noun }}</span>
+          <input type="search" placeholder="Search {{ noun }}" autocomplete="off" data-checklist-search />
+        </label>
+      </div>
+      <div class="checklist-filters" role="group" aria-label="Show">
+        <button type="button" class="category-chip is-active" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="category-chip" data-filter="visited" aria-pressed="false">Visited</button>
+        <button type="button" class="category-chip" data-filter="want" aria-pressed="false">Want to Go</button>
+        <button type="button" class="category-chip" data-filter="none" aria-pressed="false">Not yet</button>
+      </div>
+      <div class="checklist-groups">
+        {% for group in groups %}
+        <section class="checklist-group" data-group="{{ group.name }}">
+          <h3 class="checklist-group-title">
+            <span>{{ group.name }}</span>
+            <span class="checklist-group-count" data-group-count>0 / {{ group.mode_counts[0] }}</span>
+          </h3>
+          <ul class="checklist-list">
+            {% for item in group.items %}
+            <li class="checklist-row" data-code="{{ item.code }}" data-search="{{ item.name | lower }} {{ item.code | lower }}">
+              <span class="checklist-name">{{ item.name }}</span>
+              <span class="checklist-actions">
+                <button type="button" class="checklist-toggle checklist-toggle--visited" data-code="{{ item.code }}"
+                        data-status="visited" aria-pressed="false" aria-label="{{ item.name }}: visited">Been</button>
+                <button type="button" class="checklist-toggle checklist-toggle--want" data-code="{{ item.code }}"
+                        data-status="want" aria-pressed="false" aria-label="{{ item.name }}: want to go">Want</button>
+              </span>
+            </li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% endfor %}
+      </div>
+      <p class="checklist-empty is-hidden" data-checklist-empty>No {{ noun }} match that search.</p>
+    </section>
+  </section>
+
+  <section class="post-cta tool-cta">
+    <div class="post-cta-layout">
+      <div class="post-cta-copy">
+        <p class="post-cta-kicker">Free on the App Store</p>
+        <p class="post-cta-title">{{ tool.cta_headline }}</p>
+        <p class="post-cta-sub">{{ tool.cta_body }}</p>
+        <a href="{{ app_store_url | safe_external_url or '#download' }}"
+           class="cta-button"
+           data-track-location="{{ tool.cta_location }}">Download Free on iOS</a>
+      </div>
+      <div class="post-cta-device">
+        <div class="phone-frame phone-frame--sm">
+          <picture>
+            <source srcset="{{ url_for('static', path='images/screens/passport-home.webp') }}" type="image/webp">
+            <img src="{{ url_for('static', path='images/screens/passport-home.png') }}"
+                 alt="Atlasi passport grid of visited country stamps"
+                 width="834"
+                 height="1813"
+                 loading="lazy"
+                 decoding="async">
+          </picture>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tool-editorial">
+    <h2>About the {{ tool.name | lower }}</h2>
+    {% for paragraph in tool.intro_paragraphs %}
+    <p>{{ paragraph }}</p>
+    {% endfor %}
+
+    <h3>{{ "States by region" if tool.is_us_map else "Destinations by subregion" }}</h3>
+    <div class="table-scroll">
+      <table class="tool-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ "Region" if tool.is_us_map else "Subregion" }}</th>
+            {% for mode in tool.modes %}
+            <th scope="col">{{ mode.label }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for group in groups %}
+          <tr>
+            <th scope="row">{{ group.name }}</th>
+            {% for count in group.mode_counts %}
+            <td>{{ count }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Total</th>
+            {% for mode in tool.modes %}
+            <td>{{ mode.codes | length }}</td>
+            {% endfor %}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <p class="tool-counting-note"><strong>How we count:</strong> {{ tool.counting_note }}</p>
+  </section>
+
+  <section class="tool-faq" id="faq">
+    <h2>Frequently asked questions</h2>
+    <div class="faq-list">
+      {% for item in tool.faqs %}
+      <details class="faq-item">
+        <summary>{{ item.question }}<span class="faq-plus" aria-hidden="true">+</span></summary>
+        <p>{{ item.answer }}</p>
+      </details>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="tool-related" aria-labelledby="related-maps-heading">
+    <h2 id="related-maps-heading">More free maps</h2>
+    <div class="tool-card-grid">
+      {% for other in related_tools %}
+      <a class="tool-card" href="{{ other.path }}">
+        <span class="tool-card-count">{{ other.default_mode.label }}</span>
+        <span class="tool-card-title">{{ other.name }}</span>
+      </a>
+      {% endfor %}
+      <a class="tool-card tool-card--all" href="/tools">
+        <span class="tool-card-count">All maps</span>
+        <span class="tool-card-title">Browse every free map</span>
+      </a>
+    </div>
+  </section>
+
+  {% if related_posts %}
+  <section class="tool-related" aria-labelledby="related-guides-heading">
+    <h2 id="related-guides-heading">Related guides</h2>
+    <div class="blog-grid">
+      {% for post in related_posts %}
+      {{ cards.blog_card(post, heading_level='h3') }}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/ld+json" nonce="{{ request.state.csp_nonce }}">
+{{ structured_data | tojson }}
+</script>
+<script type="application/json" id="map-tool-config" nonce="{{ request.state.csp_nonce }}">
+{{ map_config | tojson }}
+</script>
+<script defer src="{{ url_for('static', path='js/visited-map.js') }}" nonce="{{ request.state.csp_nonce }}"></script>
+{% endblock %}
