@@ -233,11 +233,25 @@ def test_blog_gets_the_strict_csp(client: TestClient) -> None:
 def test_robots_allows_blog_and_blocks_redirects(client: TestClient) -> None:
     text = client.get("/robots.txt").text
     assert "Allow: /blog" in text
-    assert "Disallow: /o/" in text
-    assert "Disallow: /unsubscribe/" in text
-    assert "User-agent: GPTBot" in text
-    assert "User-agent: ClaudeBot" in text
     assert "/llms.txt" in text
+
+    groups: dict[str, str] = {}
+    for chunk in text.split("User-agent: "):
+        if not chunk.strip():
+            continue
+        agent, _, body = chunk.partition("\n")
+        groups[agent.strip()] = body
+
+    # A named group does not inherit rules from `*`, so each group needs both
+    # the public allow and the private-path exclusions.
+    for agent in ("*", "GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"):
+        body = groups[agent]
+        assert "Allow: /" in body
+        assert "Disallow: /o/" in body
+        assert "Disallow: /unsubscribe/" in body
+    assert "Disallow: /blog" not in text
+    assert "Disallow: /l/" not in text
+    assert "Disallow: /t/" not in text
 
 
 def test_llms_txt_lists_ranking_guides(client: TestClient) -> None:

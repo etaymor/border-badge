@@ -15,7 +15,12 @@ from app.core.blog import get_registry as blog_registry
 from app.core.config import Settings, get_settings
 from app.core.media import AVATAR_WIDTH
 from app.core.security import AuthUser, get_current_user
-from app.core.seo import LANDING_FAQS, LANDING_GUIDE_SLUGS
+from app.core.seo import (
+    LANDING_FAQS,
+    LANDING_GUIDE_SLUGS,
+    MIN_INDEXABLE_SHARE_WORDS,
+    share_text_is_indexable,
+)
 from app.core.share_view import CATEGORY_STYLES
 from app.main import app, https_redirect_location, settings
 from app.schemas.share import MAP_NOTE_LIMIT
@@ -454,6 +459,40 @@ def test_https_redirect_sends_forwarded_http_to_the_apex(monkeypatch) -> None:
     )
     assert https_redirect_location(_request("atlasi.app", "https")) is None
     assert https_redirect_location(_request("localhost", "http", "/health")) is None
+
+
+def test_forwarded_http_redirect_keeps_the_method(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """308 is permanent and replays POST with its body. 301 may replay as GET."""
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "base_url", "https://atlasi.app")
+    headers = {"host": "atlasi.app", "x-forwarded-proto": "http"}
+
+    response = client.post(
+        "/contact",
+        headers=headers,
+        content=b"name=Ada",
+        follow_redirects=False,
+    )
+    assert response.status_code == 308
+    assert response.headers["location"] == "https://atlasi.app/contact"
+
+    www = client.post(
+        "/blog?utm=1",
+        headers={"host": "www.atlasi.app", "x-forwarded-proto": "http"},
+        content=b"{}",
+        follow_redirects=False,
+    )
+    assert www.status_code == 308
+    assert www.headers["location"] == "https://atlasi.app/blog?utm=1"
+
+    stayed = client.get(
+        "/",
+        headers={"host": "atlasi.app", "x-forwarded-proto": "https"},
+        follow_redirects=False,
+    )
+    assert stayed.status_code == 200
 
 
 # ============================================================================
@@ -2767,3 +2806,174 @@ def test_sitemap_omits_thin_shares(
     assert "/t/empty-trip" not in response.text
     assert "/l/cdmx-274f8b81" in response.text
     assert "/t/tokyo-583217ba" in response.text
+
+
+def test_sitemap_counts_the_same_text_as_the_page(
+    client: TestClient,
+    mock_supabase_client: AsyncMock,
+) -> None:
+    """Country, place names, and trip dates count toward the 200-word floor.
+
+    The public page indexes a share on its title, subtitle, country, and each
+    entry's title, note, and place name. A row one word under that floor stays
+    out of the sitemap until one of those fields pushes it over.
+    """
+    # Title plus entry title are two words, so these notes sit one word short.
+    notes = "word " * (MIN_INDEXABLE_SHARE_WORDS - 3)
+    short = "word " * 10
+    date_range = "[2024-06-01,2024-06-15]"
+    assert not share_text_is_indexable("List", "Cafe", notes)
+    assert share_text_is_indexable("List", "Japan", "Cafe", notes)
+    assert share_text_is_indexable("Trip", "Cafe", notes, "Venue")
+    assert share_text_is_indexable("Trip", date_range, "Cafe", notes)
+    assert not share_text_is_indexable("List", "Japan", "Cafe", short, "Venue")
+
+    def live_entry(
+        place: Any = None, *, deleted_at: str | None = None
+    ) -> dict[str, Any]:
+        entry: dict[str, Any] = {
+            "title": "Cafe",
+            "notes": notes,
+            "deleted_at": deleted_at,
+        }
+        if place is not None:
+            entry["place"] = place
+        return entry
+
+    mock_supabase_client.get.side_effect = supabase_tables(
+        list=[
+            {
+                "slug": "country-tips",
+                "name": "List",
+                "description": None,
+                "trip": {"country": {"name": "Japan"}},
+                "list_entries": [{"entry": live_entry()}],
+            },
+            {
+                "slug": "place-tips",
+                "name": "List",
+                "description": None,
+                "list_entries": [{"entry": live_entry([{"place_name": "Venue"}])}],
+            },
+            {
+                "slug": "still-short",
+                "name": "List",
+                "description": None,
+                "trip": {"country": {"name": "Japan"}},
+                "list_entries": [
+                    {
+                        "entry": {
+                            "title": "Cafe",
+                            "notes": short,
+                            "deleted_at": None,
+                            "place": {"place_name": "Venue"},
+                        }
+                    }
+                ],
+            },
+        ],
+        trip=[
+            {
+                "share_slug": "date-tips",
+                "name": "Trip",
+                "date_range": date_range,
+                "entry": [live_entry()],
+            },
+            {
+                "share_slug": "country-array",
+                "name": "Trip",
+                "country": [{"name": "Japan"}],
+                "entry": [live_entry()],
+            },
+            {
+                "share_slug": "deleted-place",
+                "name": "Trip",
+                "entry": [
+                    live_entry(
+                        {"place_name": "word " * MIN_INDEXABLE_SHARE_WORDS},
+                        deleted_at="2024-01-01T00:00:00Z",
+                    )
+                ],
+            },
+        ],
+    )
+    with patch("app.api.public.get_supabase_client", return_value=mock_supabase_client):
+        response = client.get("/sitemap.xml")
+
+    assert response.status_code == 200
+    assert "/l/country-tips" in response.text
+    assert "/l/place-tips" in response.text
+    assert "/t/date-tips" in response.text
+    assert "/t/country-array" in response.text
+    assert "/l/still-short" not in response.text
+    assert "/t/deleted-place" not in response.text
+
+    def select_for(table: str) -> str:
+        call = next(
+            c for c in mock_supabase_client.get.call_args_list if c.args[0] == table
+        )
+        return call.args[1]["select"]
+
+    list_select = select_for("list")
+    assert "trip:trip_id(country:country_id(name))" in list_select
+    assert "place:place(place_name)" in list_select
+    trip_select = select_for("trip")
+    assert "date_range" in trip_select
+    assert "country:country_id(name)" in trip_select
+    assert "place:place(place_name)" in trip_select
+
+
+def test_sitemap_list_count_uses_the_page_window(
+    client: TestClient,
+    mock_supabase_client: AsyncMock,
+) -> None:
+    """Only the page's entry window, in position order, can qualify a list.
+
+    A rich entry past that window stays out. The same entry inside the window
+    qualifies the list even when the payload lists it after the thin rows.
+    """
+    rich_notes = "word " * MIN_INDEXABLE_SHARE_WORDS
+    thin = {"title": "Cafe", "notes": "Hi", "deleted_at": None}
+    rich = {"title": "Cafe", "notes": rich_notes, "deleted_at": None}
+    limit = public_module.PUBLIC_LIST_ENTRY_LIMIT
+    beyond = [{"position": index, "entry": thin} for index in range(limit)] + [
+        {"position": limit, "entry": rich}
+    ]
+    # Out-of-window rows arrive first. Position 0 is the one the page shows.
+    inside = [{"position": limit + index, "entry": thin} for index in range(limit)] + [
+        {"position": 0, "entry": rich}
+    ]
+
+    mock_supabase_client.get.side_effect = supabase_tables(
+        list=[
+            {
+                "slug": "rich-beyond-window",
+                "name": "List",
+                "description": None,
+                "list_entries": beyond,
+            },
+            {
+                "slug": "rich-inside-window",
+                "name": "List",
+                "description": None,
+                "list_entries": inside,
+            },
+        ],
+        trip=[],
+    )
+    with patch("app.api.public.get_supabase_client", return_value=mock_supabase_client):
+        response = client.get("/sitemap.xml")
+
+    assert response.status_code == 200
+    assert "/l/rich-beyond-window" not in response.text
+    assert "/l/rich-inside-window" in response.text
+
+    list_call = next(
+        call
+        for call in mock_supabase_client.get.call_args_list
+        if call.args[0] == "list"
+    )
+    params = list_call.args[1]
+    assert params["list_entries.order"] == "position.asc"
+    assert params["list_entries.limit"] == limit
+    assert "list_entries(position," in params["select"]

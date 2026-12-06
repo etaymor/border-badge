@@ -440,7 +440,9 @@ class HttpsRedirectMiddleware(BaseHTTPMiddleware):
         if settings.is_production:
             location = https_redirect_location(request)
             if location is not None:
-                return RedirectResponse(url=location, status_code=301)
+                # 308 is permanent, like 301, and keeps the method and body.
+                # A 301 may be replayed as GET, which would drop a POST.
+                return RedirectResponse(url=location, status_code=308)
         return await call_next(request)
 
 

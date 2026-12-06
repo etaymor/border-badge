@@ -1311,40 +1311,42 @@ async def unsubscribe_email(
     )
 
 
+# A crawler that matches a named group uses only that group, not User-agent: *.
+# /o/ is the affiliate redirect. /unsubscribe/ is a single-use token URL.
+_ROBOTS_PRIVATE_PATHS = (
+    "Disallow: /o/",
+    "Disallow: /unsubscribe/",
+)
+
+
+def _robots_group(agent: str, allows: tuple[str, ...]) -> str:
+    """One robots group: public allows, plus the private-path exclusions."""
+    rules = "\n".join((*allows, *_ROBOTS_PRIVATE_PATHS))
+    return f"User-agent: {agent}\n{rules}\n"
+
+
 @router.get("/robots.txt", response_class=PlainTextResponse)
 async def robots_txt() -> PlainTextResponse:
     """Return robots.txt for search engines."""
     settings = get_settings()
-    # `Allow: /` already permits everything, including GPTBot, ClaudeBot,
-    # PerplexityBot, and Google-Extended. The named groups repeat that so a
-    # crawler that only reads its own block still gets an allow. The Disallow
-    # lines are the substantive part: /o/ is the affiliate redirect endpoint
-    # (a crawlable redirect chain off every list and blog page), and
-    # /unsubscribe/ exposes single-use tokenised URLs.
-    content = f"""User-agent: *
-Allow: /
-Allow: /blog
-Allow: /tools
-Allow: /l/
-Allow: /t/
-Disallow: /o/
-Disallow: /unsubscribe/
-
-User-agent: GPTBot
-Allow: /
-
-User-agent: ClaudeBot
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
-
-# {settings.base_url}/llms.txt
-Sitemap: {settings.base_url}/sitemap.xml
-"""
+    # Named groups repeat the * rules so a crawler that only reads its own
+    # block still allows ordinary pages and still skips the private paths.
+    # Allow: / permits those pages. The longer Disallow paths win over it.
+    groups = [
+        _robots_group(
+            "*",
+            ("Allow: /", "Allow: /blog", "Allow: /tools", "Allow: /l/", "Allow: /t/"),
+        ),
+        _robots_group("GPTBot", ("Allow: /",)),
+        _robots_group("ClaudeBot", ("Allow: /",)),
+        _robots_group("PerplexityBot", ("Allow: /",)),
+        _robots_group("Google-Extended", ("Allow: /",)),
+    ]
+    content = (
+        "\n".join(groups)
+        + f"\n# {settings.base_url}/llms.txt\n"
+        + f"Sitemap: {settings.base_url}/sitemap.xml\n"
+    )
     return PlainTextResponse(content=content, media_type="text/plain")
 
 
@@ -1431,10 +1433,56 @@ def _sitemap_entry(
     return "  <url>" + "".join(parts) + "</url>"
 
 
-def _embedded_entry_text(row: dict[str, Any], embed_key: str) -> list[str | None]:
-    """Titles and notes from a sitemap row's nested entries."""
-    embedded = row.get(embed_key) or []
+def _embedded_record(value: Any) -> dict[str, Any]:
+    """PostgREST returns a to-one embed as an object or a one-element array."""
+    if isinstance(value, list):
+        value = value[0] if value else None
+    return value if isinstance(value, dict) else {}
+
+
+def _share_country_name(row: dict[str, Any]) -> str | None:
+    """Country the public page counts: the trip's, or the list's trip's."""
+    country = _embedded_record(row.get("country"))
+    if not country:
+        trip = _embedded_record(row.get("trip"))
+        country = _embedded_record(trip.get("country"))
+    name = country.get("name")
+    return name if isinstance(name, str) else None
+
+
+def _text_part(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _visible_list_entries(embedded: Any) -> list[dict[str, Any]]:
+    """The list page's window: position order, first PUBLIC_LIST_ENTRY_LIMIT.
+
+    Rows with no position sort last, matching PostgreSQL's default NULLS LAST
+    on ``position.asc``. The slice is applied here as well as in the query so
+    an unbounded embed cannot qualify a list on entries the page does not show.
+    """
     if isinstance(embedded, dict):
+        embedded = [embedded]
+    if not isinstance(embedded, list):
+        return []
+    rows = [item for item in embedded if isinstance(item, dict)]
+
+    def sort_key(item: dict[str, Any]) -> tuple[int, int]:
+        position = item.get("position")
+        if isinstance(position, int) and not isinstance(position, bool):
+            return (0, position)
+        return (1, 0)
+
+    rows.sort(key=sort_key)
+    return rows[:PUBLIC_LIST_ENTRY_LIMIT]
+
+
+def _embedded_entry_text(row: dict[str, Any], embed_key: str) -> list[str | None]:
+    """Title, notes, and place name from a sitemap row's nested entries."""
+    embedded = row.get(embed_key) or []
+    if embed_key == "list_entries":
+        embedded = _visible_list_entries(embedded)
+    elif isinstance(embedded, dict):
         embedded = [embedded]
     snippets: list[str | None] = []
     for item in embedded:
@@ -1443,8 +1491,9 @@ def _embedded_entry_text(row: dict[str, Any], embed_key: str) -> list[str | None
         entry = item.get("entry") if embed_key == "list_entries" else item
         if not isinstance(entry, dict) or entry.get("deleted_at"):
             continue
-        snippets.append(entry.get("title"))
-        snippets.append(entry.get("notes"))
+        snippets.append(_text_part(entry.get("title")))
+        snippets.append(_text_part(entry.get("notes")))
+        snippets.append(_text_part(_entry_place(entry).get("place_name")))
     return snippets
 
 
@@ -1454,14 +1503,17 @@ def _share_row_is_indexable(
     """Keep slug-only rows. A loaded title is judged on its text.
 
     Callers that select only a slug have not loaded the page, so dropping the
-    URL would be a guess. Production selects the title, description, and entry
-    text, and stubs fall out.
+    URL would be a guess. Production selects the same text the public page
+    counts: title, subtitle (list description or trip date range), country,
+    and each entry's title, notes, and place name. Stubs fall out.
     """
     if title_key not in row:
         return True
     return share_text_is_indexable(
-        row.get(title_key),
-        row.get("description"),
+        _text_part(row.get(title_key)),
+        _text_part(row.get("description")),
+        _text_part(row.get("date_range")),
+        _share_country_name(row),
         *_embedded_entry_text(row, embed_key),
     )
 
@@ -1539,8 +1591,13 @@ async def _build_sitemap_xml(base: str) -> str:
             "deleted_at": "is.null",
             "select": (
                 "slug,name,description,"
-                "list_entries(entry:entry_id(title,notes,deleted_at))"
+                "trip:trip_id(country:country_id(name)),"
+                "list_entries(position,entry:entry_id(title,notes,deleted_at,"
+                "place:place(place_name)))"
             ),
+            # Same window the list page queries.
+            "list_entries.order": "position.asc",
+            "list_entries.limit": PUBLIC_LIST_ENTRY_LIMIT,
         },
     )
     for lst in lists:
@@ -1557,7 +1614,10 @@ async def _build_sitemap_xml(base: str) -> str:
         {
             "share_slug": "not.is.null",
             "deleted_at": "is.null",
-            "select": "share_slug,name,entry(title,notes,deleted_at)",
+            "select": (
+                "share_slug,name,date_range,country:country_id(name),"
+                "entry(title,notes,deleted_at,place:place(place_name))"
+            ),
         },
     )
     for trip in trips:
