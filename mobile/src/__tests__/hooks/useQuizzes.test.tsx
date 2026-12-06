@@ -98,14 +98,10 @@ jest.mock('@services/countriesDb', () => ({
   getHomeCountry: jest.fn().mockResolvedValue(null),
 }));
 
-jest.mock(
-  'expo-image-manipulator',
-  () => ({
-    manipulateAsync: jest.fn(async (uri: string) => ({ uri: `${uri}.resized.jpg` })),
-    SaveFormat: { JPEG: 'jpeg' },
-  }),
-  { virtual: true }
-);
+jest.mock('expo-image-manipulator', () => ({
+  manipulateAsync: jest.fn(async (uri: string) => ({ uri: `${uri}.resized.jpg` })),
+  SaveFormat: { JPEG: 'jpeg' },
+}));
 
 const mockedApi = api as jest.Mocked<typeof api>;
 const mockedExpoFetch = expoFetch as jest.Mock;
