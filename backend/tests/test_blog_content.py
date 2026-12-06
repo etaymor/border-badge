@@ -14,6 +14,7 @@ import pytest
 
 import app as app_package
 from app.core.blog import CONTENT_DIR, build_registry, load_post
+from app.core.map_tools import MAP_TOOLS_BY_SLUG
 from app.core.seo import LANDING_GUIDE_SLUGS
 from app.schemas.blog import BLOG_CATEGORIES, MAX_META_DESCRIPTION
 
@@ -112,6 +113,21 @@ def test_every_internal_blog_link_resolves() -> None:
     assert not dead, f"dead internal links: {dead}"
 
 
+def test_every_internal_tool_link_resolves() -> None:
+    """Blog posts that point to /tools/... must point at a registered map."""
+    registry = build_registry(strict=True, include_drafts=True)
+    dead: list[tuple[str, str]] = []
+    for post in registry.posts:
+        for href in re.findall(r'href="(/tools(?:/[^"#]+)?)"', post.html):
+            trimmed = href.rstrip("/")
+            if trimmed == "/tools":
+                continue
+            slug = trimmed.removeprefix("/tools/")
+            if slug not in MAP_TOOLS_BY_SLUG:
+                dead.append((post.slug, href))
+    assert not dead, f"dead tool links: {dead}"
+
+
 def test_posts_are_interlinked() -> None:
     """Each post should link to at least two siblings."""
     registry = build_registry(strict=True, include_drafts=True)
@@ -159,9 +175,12 @@ REFRESHED_DECEMBER_2026 = {
     "best-digital-scratch-off-map-apps.md",
     "best-polarsteps-alternatives.md",
     "best-travel-tracking-apps-2026.md",
+    "best-travel-journal-apps.md",
+    "best-apps-for-travel-lists.md",
     "atlasi-vs-polarsteps.md",
     "does-a-layover-count-as-visiting-a-country.md",
     "how-many-countries-are-there.md",
+    "how-to-track-countries-youve-visited.md",
 }
 
 
