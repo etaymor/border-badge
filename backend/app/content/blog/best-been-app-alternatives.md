@@ -1,10 +1,10 @@
 ---
 title: "The 6 Best Been App Alternatives for Tracking Countries in 2026"
 seo_title: "6 Best Been App Alternatives for 2026"
-description: "Looking for a Been alternative? We compare 6 apps for 2026, including Atlasi, Skratch, Visited, and Countries Been."
+description: "The best Been alternative in 2026 is Atlasi for places and lists, not just a filled-in map. Skratch, Visited, and Countries Been compared."
 category: comparisons
 published: 2026-09-15
-updated: 2026-09-15
+updated: 2026-12-04
 tags:
   - Been
   - App comparison
@@ -29,6 +29,8 @@ faqs:
   - question: "Does any Been alternative work on Android?"
     answer: "Been, Skratch, Visited, Countries Been, and PolarSteps all have Android versions. Atlasi is iPhone and iPad only today, with Android in development."
 ---
+
+The best Been alternative in 2026 is Atlasi if you want the restaurants and stays inside each country, not only a filled-in map. Skratch is the closest visual swap. Visited is the one for stats and comparing counts.
 
 Been is the default answer when someone asks for a simple country-counting app. Tap a country, watch it fill in, see your percentage of the world. More than a million people have downloaded it for exactly that.
 

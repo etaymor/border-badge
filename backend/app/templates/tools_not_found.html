@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{# Served with status 404 and Cache-Control: no-store. #}
+{% block robots %}
+<meta name="robots" content="noindex" />
+{% endblock %}
+
+{% block content %}
+<section class="tool-page tools-index">
+  <header class="tool-hero">
+    <h1 class="tool-title">We couldn't find that map</h1>
+    <p class="tool-subtitle">
+      The link may be out of date. <a href="/tools">Browse every free map</a>
+      or pick one below.
+    </p>
+  </header>
+
+  <div class="tool-card-grid">
+    {% for tool in tools %}
+    <a class="tool-card" href="{{ tool.path }}">
+      <span class="tool-card-count">{{ tool.default_mode.label }}</span>
+      <span class="tool-card-title">{{ tool.name }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

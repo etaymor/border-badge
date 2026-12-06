@@ -71,6 +71,7 @@ def test_build_list_seo() -> None:
     assert seo.canonical_url == "https://example.com/l/best-tacos-abc123"
     assert seo.og_type == "article"
     assert seo.og_title == "Best Tacos"
+    assert seo.og_image == "https://example.com/static/images/screens/og-image.png"
 
 
 def test_build_trip_seo() -> None:
@@ -99,5 +100,6 @@ def test_build_trip_seo_empty_country() -> None:
     # Should not produce "My Trip in - Atlasi"
     assert seo.title == "My Trip - Atlasi"
     assert seo.og_title == "My Trip"
+    assert seo.og_image == "https://example.com/static/images/screens/og-image.png"
     assert " in " not in seo.title
     assert " in " not in seo.description

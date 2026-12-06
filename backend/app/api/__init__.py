@@ -20,6 +20,7 @@ from app.api import (
     public_quiz,
     quiz,
     subscriptions,
+    tools,
     trips,
     webhooks,
     welcome,
@@ -33,10 +34,11 @@ router.include_router(public.router, tags=["public"])
 # Anonymous quiz play JSON endpoints live under the same /q/{slug} space as
 # the public quiz page, so they sit with the public routes.
 router.include_router(public_quiz.router, tags=["public-quiz"])
-# Blog sits with the other public HTML pages. Every path is under a literal
-# /blog segment, so it cannot collide with an authenticated router regardless of
-# order, but grouping it here keeps the "public pages first" invariant legible.
+# Blog and free map tools sit with the other public HTML pages. Every path is
+# under a literal /blog or /tools segment, so they cannot collide with an
+# authenticated router regardless of order.
 router.include_router(blog.router, tags=["blog"])
+router.include_router(tools.router, tags=["tools"])
 router.include_router(outbound.router, tags=["outbound"])
 router.include_router(countries.router, prefix="/countries", tags=["countries"])
 router.include_router(profile.router, prefix="/profile", tags=["profile"])
