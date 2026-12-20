@@ -506,27 +506,22 @@ const TRIP_GAP_THRESHOLD_MS = 14 * 24 * 60 * 60 * 1000;
 /**
  * Get count of potential trip candidates for a specific country.
  * Trips are segmented by 14+ day gaps between photos.
- * This is a lightweight calculation that doesn't require full clustering.
+ * Counted in SQL (LAG over creation_time) so a country with thousands of
+ * photos doesn't marshal every row into JS: 1 for the first photo, plus 1 for
+ * every gap above the threshold.
  */
 export async function getTripCandidateCountByCountry(countryCode: string): Promise<number> {
   const database = await getDb();
-  // Get creation times sorted for this country
-  const rows = await database.getAllAsync<{ creation_time: number }>(
-    'SELECT creation_time FROM cached_photos WHERE country_code = ? ORDER BY creation_time ASC',
-    [countryCode]
+  const result = await database.getFirstAsync<{ count: number }>(
+    `SELECT COUNT(*) AS count FROM (
+       SELECT creation_time - LAG(creation_time) OVER (ORDER BY creation_time) AS gap
+       FROM cached_photos
+       WHERE country_code = ?
+     )
+     WHERE gap IS NULL OR gap > ?`,
+    [countryCode, TRIP_GAP_THRESHOLD_MS]
   );
-
-  if (rows.length === 0) return 0;
-
-  let tripCount = 1; // At least one trip if we have photos
-  for (let i = 1; i < rows.length; i++) {
-    const gap = rows[i].creation_time - rows[i - 1].creation_time;
-    if (gap > TRIP_GAP_THRESHOLD_MS) {
-      tripCount++;
-    }
-  }
-
-  return tripCount;
+  return result?.count ?? 0;
 }
 
 /**
@@ -766,6 +761,40 @@ export async function getTripSegments(): Promise<TripSegmentRow[]> {
     clusterIds: JSON.parse(row.cluster_ids) as string[],
     photoIds: JSON.parse(row.photo_ids) as string[],
   }));
+}
+
+export interface TripSegmentSummary {
+  tripCount: number;
+  /** First preview URI of each of the newest segments (segments without one are skipped). */
+  previewUris: string[];
+}
+
+/**
+ * Count of trip segments plus preview thumbnails from the newest few.
+ * For surfaces that only show a count and a couple of thumbnails: unlike
+ * getTripSegments, it never reads or parses the photo_ids / cluster_ids blobs.
+ */
+export async function getTripSegmentSummary(previewLimit: number): Promise<TripSegmentSummary> {
+  const database = await getDb();
+  const [countRow, previewRows] = await Promise.all([
+    database.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM cached_trip_segments'),
+    database.getAllAsync<{ preview_uris: string }>(
+      'SELECT preview_uris FROM cached_trip_segments ORDER BY start_time DESC LIMIT ?',
+      [previewLimit]
+    ),
+  ]);
+
+  const previewUris: string[] = [];
+  for (const row of previewRows) {
+    try {
+      const uris = JSON.parse(row.preview_uris) as string[];
+      if (Array.isArray(uris) && uris.length > 0) previewUris.push(uris[0]);
+    } catch {
+      // A malformed row only costs its thumbnail.
+    }
+  }
+
+  return { tripCount: countRow?.count ?? 0, previewUris };
 }
 
 /**

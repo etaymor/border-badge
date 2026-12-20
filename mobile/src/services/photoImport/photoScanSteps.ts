@@ -58,6 +58,15 @@ import { maybeRunTaggingPass } from './photoTaggingService';
 import type { CachedPhoto, PhotoWithLocation, ScanProgress } from './types';
 import type { PhotoScanResult, PhotoScanStartOptions } from './photoScanTypes';
 
+/**
+ * Minimum gap between progress publishes that carry no visible change. The
+ * extractor reports after every 50-photo page (~1000 ticks for a 50k library),
+ * and every publish is a `libraryJobStore` write that the tab-bar scan banner
+ * and scan screens re-render on. Phase changes and whole-percent changes
+ * always go through; anything else is collapsed to one publish per window.
+ */
+export const PROGRESS_EMIT_MIN_INTERVAL_MS = 250;
+
 /** Batch size for incremental cache commits during scanning. */
 const INCREMENTAL_CACHE_BATCH = 500;
 
@@ -168,9 +177,23 @@ export async function runScanPass(
       }
     };
 
+    let lastEmittedProgress: ScanProgress | null = null;
+    let lastProgressEmitAt = 0;
     const onProgress = (progress: ScanProgress) => {
       if (ctx.signal.aborted) return;
       lastProgress = progress;
+      const now = Date.now();
+      const visibleChange =
+        lastEmittedProgress === null ||
+        progress.phase !== lastEmittedProgress.phase ||
+        Math.round(progress.percentage) !== Math.round(lastEmittedProgress.percentage);
+      if (!visibleChange && now - lastProgressEmitAt < PROGRESS_EMIT_MIN_INTERVAL_MS) {
+        // Not worth a store write, but keep stuck detection fed.
+        ctx.heartbeat();
+        return;
+      }
+      lastEmittedProgress = progress;
+      lastProgressEmitAt = now;
       ctx.emit(progress);
     };
 

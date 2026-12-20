@@ -10,6 +10,8 @@
 
 import type { Session } from '@supabase/supabase-js';
 import { renderHook, act } from '@testing-library/react-native';
+import * as fs from 'fs';
+import * as path from 'path';
 import { useRef } from 'react';
 
 import {
@@ -222,6 +224,28 @@ describe('U3 store subscription hygiene', () => {
 
       expect(loadingProbe.renderCount.current).toBe(loadingBefore);
       expect(onboardingProbe.renderCount.current).toBeGreaterThan(onboardingBefore);
+    });
+  });
+
+  describe('no whole-store auth subscriptions', () => {
+    // `useAuthStore()` with no selector subscribes to EVERY auth field, so the
+    // caller re-renders on each session write - including the hourly
+    // TOKEN_REFRESHED. useAuthSession runs at the App root, so that re-rendered
+    // the whole tree. Destructuring actions needs per-field selectors.
+    function collectSources(dir: string): string[] {
+      return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) return entry.name === '__tests__' ? [] : collectSources(full);
+        return /\.(ts|tsx)$/.test(entry.name) ? [full] : [];
+      });
+    }
+
+    it('no source file calls useAuthStore() without a selector', () => {
+      const srcRoot = path.resolve(__dirname, '../..');
+      const offenders = collectSources(srcRoot)
+        .filter((file) => /useAuthStore\(\s*\)/.test(fs.readFileSync(file, 'utf8')))
+        .map((file) => path.relative(srcRoot, file));
+      expect(offenders).toEqual([]);
     });
   });
 });

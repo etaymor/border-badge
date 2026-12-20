@@ -1134,6 +1134,78 @@ describe('photoCacheDb', () => {
       expect(segment.previewUris).toEqual(['file://a.jpg']);
     });
   });
+
+  describe('getTripSegmentSummary', () => {
+    it('reads a count and the newest preview URIs without loading photo id blobs', async () => {
+      mockDb.getFirstAsync.mockImplementation(async (sql: string) =>
+        sql.includes('COUNT(*)') && sql.includes('cached_trip_segments') ? { count: 42 } : null
+      );
+      mockDb.getAllAsync.mockImplementation(async (sql: string) =>
+        sql.includes('cached_trip_segments')
+          ? [
+              { preview_uris: JSON.stringify(['file://newest.jpg', 'file://x.jpg']) },
+              { preview_uris: JSON.stringify([]) },
+              { preview_uris: JSON.stringify(['file://third.jpg']) },
+            ]
+          : []
+      );
+
+      const summary = await photoCacheDb.getTripSegmentSummary(3);
+
+      expect(summary).toEqual({
+        tripCount: 42,
+        // Same rule as usePhotoTrips: first preview of each of the newest 3.
+        previewUris: ['file://newest.jpg', 'file://third.jpg'],
+      });
+      const segmentSql = mockDb.getAllAsync.mock.calls
+        .map((c) => String(c[0]))
+        .filter((sql) => sql.includes('cached_trip_segments'));
+      expect(segmentSql).toHaveLength(1);
+      expect(segmentSql[0]).not.toMatch(/SELECT \*/);
+      expect(segmentSql[0]).not.toContain('photo_ids');
+      expect(segmentSql[0]).toMatch(/ORDER BY start_time DESC\s+LIMIT \?/);
+    });
+
+    it('tolerates a malformed preview row', async () => {
+      mockDb.getFirstAsync.mockImplementation(async (sql: string) =>
+        sql.includes('cached_trip_segments') ? { count: 1 } : null
+      );
+      mockDb.getAllAsync.mockImplementation(async (sql: string) =>
+        sql.includes('cached_trip_segments') ? [{ preview_uris: 'not json' }] : []
+      );
+
+      await expect(photoCacheDb.getTripSegmentSummary(3)).resolves.toEqual({
+        tripCount: 1,
+        previewUris: [],
+      });
+    });
+  });
+
+  describe('getTripCandidateCountByCountry', () => {
+    it('counts gap-separated trips in SQL instead of pulling every row into JS', async () => {
+      mockDb.getFirstAsync.mockImplementation(async (sql: string) =>
+        sql.includes('LAG(creation_time)') ? { count: 3 } : null
+      );
+
+      const count = await photoCacheDb.getTripCandidateCountByCountry('JP');
+
+      expect(count).toBe(3);
+      const rowQueries = mockDb.getAllAsync.mock.calls.filter((c) =>
+        String(c[0]).includes('FROM cached_photos')
+      );
+      expect(rowQueries).toHaveLength(0);
+      const call = mockDb.getFirstAsync.mock.calls.find((c) =>
+        String(c[0]).includes('LAG(creation_time)')
+      );
+      expect(call![1]).toEqual(['JP', 14 * 24 * 60 * 60 * 1000]);
+    });
+
+    it('returns 0 when the country has no photos', async () => {
+      mockDb.getFirstAsync.mockResolvedValue(null);
+
+      await expect(photoCacheDb.getTripCandidateCountByCountry('JP')).resolves.toBe(0);
+    });
+  });
 });
 
 /**

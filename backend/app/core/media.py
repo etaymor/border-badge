@@ -11,6 +11,9 @@ from app.core.config import get_settings
 HERO_COVER_WIDTH = 1600
 ENTRY_IMAGE_WIDTH = 800  # matches THUMBNAIL_MAX_DIMENSION
 AVATAR_WIDTH = 96
+# Mobile trip cards are full-width (~350pt) x 200pt; 1080px covers a 3x screen.
+# Covers are stored at up to 2048px, which is 4x the pixels a card can show.
+TRIP_CARD_COVER_WIDTH = 1080
 
 DEFAULT_IMAGE_QUALITY = 80
 

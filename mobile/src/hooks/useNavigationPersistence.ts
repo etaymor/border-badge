@@ -30,20 +30,38 @@ export function useNavigationPersistence(session: Session | null) {
   >();
 
   const isAuthenticated = !!session;
+  // Depend on the user, not the Session object: TOKEN_REFRESHED swaps in a new
+  // Session hourly, which would otherwise hand NavigationContainer a new
+  // onStateChange prop for no reason.
+  const userId = session?.user?.id ?? null;
 
-  // Debounced write bookkeeping: a pending timer plus the last serialized
-  // payload so the trailing write persists the most recent navigation state.
+  // Debounced write bookkeeping: a pending timer plus the latest navigation
+  // state. Sanitizing + serializing the whole tree is deferred to the trailing
+  // write, so a navigation change costs only a ref store and a timer reset.
   const writeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingWriteRef = useRef<string | null>(null);
+  const pendingStateRef = useRef<NavigationState | null>(null);
 
   const flushNavigationWrite = useCallback(() => {
     if (writeTimerRef.current) {
       clearTimeout(writeTimerRef.current);
       writeTimerRef.current = null;
     }
-    const payload = pendingWriteRef.current;
-    if (payload == null) return;
-    pendingWriteRef.current = null;
+    const state = pendingStateRef.current;
+    if (state == null) return;
+    pendingStateRef.current = null;
+    let payload: string;
+    try {
+      // Sanitize state to remove sensitive params before persisting.
+      const persistedState: PersistedNavigationState = {
+        state: sanitizeNavigationState(state),
+        timestamp: Date.now(),
+        version: NAVIGATION_STATE_VERSION,
+      };
+      payload = JSON.stringify(persistedState);
+    } catch (error) {
+      console.warn('Failed to serialize navigation state:', error);
+      return;
+    }
     AsyncStorage.setItem(NAVIGATION_STATE_KEY, payload).catch((error) => {
       console.warn('Failed to save navigation state:', error);
     });
@@ -110,7 +128,7 @@ export function useNavigationPersistence(session: Session | null) {
         clearTimeout(writeTimerRef.current);
         writeTimerRef.current = null;
       }
-      pendingWriteRef.current = null;
+      pendingStateRef.current = null;
 
       setInitialNavigationState(undefined);
       AsyncStorage.removeItem(NAVIGATION_STATE_KEY).catch((error) => {
@@ -119,35 +137,21 @@ export function useNavigationPersistence(session: Session | null) {
     }
   }, [isAuthenticated]);
 
-  // Save navigation state when it changes (debounced ~1s trailing).
+  // Save navigation state when it changes (debounced ~1s trailing). Runs as
+  // an event handler (NavigationContainer onStateChange), never during render,
+  // so writing the ref here is compiler-safe.
   const handleNavigationStateChange = useCallback(
     (state: NavigationState | undefined) => {
-      if (state && session) {
-        // Sanitize state to remove sensitive params before persisting.
-        const sanitizedState = sanitizeNavigationState(state);
-        const persistedState: PersistedNavigationState = {
-          state: sanitizedState,
-          timestamp: Date.now(),
-          version: NAVIGATION_STATE_VERSION,
-        };
-        // Stash the latest payload and (re)arm the trailing timer. Rapid
-        // navigation coalesces into a single AsyncStorage write.
-        pendingWriteRef.current = JSON.stringify(persistedState);
-        if (writeTimerRef.current) {
-          clearTimeout(writeTimerRef.current);
-        }
-        writeTimerRef.current = setTimeout(() => {
-          writeTimerRef.current = null;
-          const payload = pendingWriteRef.current;
-          if (payload == null) return;
-          pendingWriteRef.current = null;
-          AsyncStorage.setItem(NAVIGATION_STATE_KEY, payload).catch((error) => {
-            console.warn('Failed to save navigation state:', error);
-          });
-        }, NAVIGATION_STATE_WRITE_DEBOUNCE_MS);
+      if (!state || !userId) return;
+      // Stash the latest state and (re)arm the trailing timer. Rapid
+      // navigation coalesces into a single sanitize + serialize + write.
+      pendingStateRef.current = state;
+      if (writeTimerRef.current) {
+        clearTimeout(writeTimerRef.current);
       }
+      writeTimerRef.current = setTimeout(flushNavigationWrite, NAVIGATION_STATE_WRITE_DEBOUNCE_MS);
     },
-    [session]
+    [userId, flushNavigationWrite]
   );
 
   return {

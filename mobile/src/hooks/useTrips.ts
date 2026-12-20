@@ -28,7 +28,11 @@ export interface Trip {
   country_id?: string; // Nullable for system trips
   country_code?: string; // ISO 3166-1 alpha-2 code (e.g., "JP", "US"), nullable for system trips
   name: string;
-  cover_image_url?: string;
+  cover_image_url?: string; // Raw stored cover (edit forms). GET /trips substitutes a fallback.
+  /** Cover to display: the explicit cover, else the first entry photo. Same on list and detail. */
+  display_cover_url?: string | null;
+  /** display_cover_url resized for list cards (~1080px); full-res covers are up to 2048px. */
+  cover_thumbnail_url?: string | null;
   date_range?: string; // PostgreSQL daterange as string e.g. "[2024-01-01,2024-01-15]"
   is_system?: boolean; // True for uncategorized/system trips
   created_at: string;
@@ -76,26 +80,66 @@ export function useTrips() {
 
 // Fetch trips filtered by country
 export function useTripsByCountry(countryId: string) {
+  const queryClient = useQueryClient();
+
   return useQuery({
     queryKey: [...TRIPS_QUERY_KEY, { countryId }],
     queryFn: async (): Promise<Trip[]> => {
       const response = await api.get(`/trips?country_code=${countryId}`);
       return response.data;
     },
+    // Seed from the cached all-trips list (same endpoint/shape, unfiltered) so
+    // the first open of a country renders immediately instead of mounting in a
+    // loading state mid-push. The real per-country fetch still runs and
+    // replaces this (the list is capped at 50, so it may be incomplete).
+    placeholderData: () =>
+      queryClient
+        .getQueryData<Trip[]>(TRIPS_QUERY_KEY)
+        ?.filter((trip) => trip.country_code === countryId),
     enabled: !!countryId,
     staleTime: STALE_TIMES.USER_DATA, // 5 minutes
     gcTime: 1000 * 60 * 30, // 30 minutes
   });
 }
 
+export interface UseTripOptions {
+  /**
+   * Seed from a cached trips list while GET /trips/{id} is in flight, so a
+   * push from a trip card renders immediately instead of a full-screen spinner.
+   * Display screens only: list rows substitute a fallback into cover_image_url,
+   * so an edit form (which reads that raw field) must not opt in.
+   */
+  placeholderFromList?: boolean;
+}
+
+function findTripInCachedLists(
+  queryClient: ReturnType<typeof useQueryClient>,
+  tripId: string
+): Trip | undefined {
+  // ['trips'] and ['trips', { countryId }] hold arrays; ['trips', id] and
+  // ['trips', 'uncategorized'] share the prefix but are single objects.
+  for (const [, data] of queryClient.getQueriesData<unknown>({ queryKey: TRIPS_QUERY_KEY })) {
+    if (!Array.isArray(data)) continue;
+    const match = (data as Trip[]).find((trip) => trip?.id === tripId);
+    if (match) return match;
+  }
+  return undefined;
+}
+
 // Fetch a single trip by ID
-export function useTrip(tripId: string) {
+export function useTrip(tripId: string, options?: UseTripOptions) {
+  const queryClient = useQueryClient();
+  const placeholderFromList = options?.placeholderFromList ?? false;
+
   return useQuery({
     queryKey: [...TRIPS_QUERY_KEY, tripId],
     queryFn: async (): Promise<Trip> => {
       const response = await api.get(`/trips/${tripId}`);
       return response.data;
     },
+    placeholderData: placeholderFromList
+      ? () => findTripInCachedLists(queryClient, tripId)
+      : undefined,
     enabled: !!tripId,
     staleTime: STALE_TIMES.USER_DATA, // 5 minutes
     gcTime: 1000 * 60 * 30, // 30 minutes

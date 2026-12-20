@@ -1,7 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Animated,
   Dimensions,
@@ -83,6 +91,10 @@ export function DreamsScreen({ navigation }: Props) {
   const addUserCountry = useAddUserCountry();
   const removeUserCountry = useRemoveUserCountry();
   const [searchQuery, setSearchQuery] = useState('');
+  // The TextInput stays bound to `searchQuery`; the list derives from the
+  // deferred copy so a keystroke renders first and re-filtering runs in a
+  // lower-priority pass that the next keystroke can abandon.
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [filters, setFilters] = useState<ExploreFilters>(DEFAULT_FILTERS);
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
 
@@ -133,6 +145,22 @@ export function DreamsScreen({ navigation }: Props) {
   // dedupe rapid taps on the same card.
   const animatingCardsRef = useRef<Set<string>>(new Set());
 
+  // Cards that finished their exit fade and are waiting for the list to move
+  // them. They stay hidden until then (see the layout effect below).
+  const awaitingMoveRef = useRef<Set<string>>(new Set());
+
+  const restoreCard = useCallback(
+    (code: string) => {
+      const { scale, opacity, translateY } = getAnimationValues(code);
+      scale.setValue(1);
+      opacity.setValue(1);
+      translateY.setValue(0);
+      awaitingMoveRef.current.delete(code);
+      animatingCardsRef.current.delete(code);
+    },
+    [getAnimationValues]
+  );
+
   // Snackbar state
   const [snackbar, setSnackbar] = useState<SnackbarState>({ visible: false, message: '' });
 
@@ -145,20 +173,38 @@ export function DreamsScreen({ navigation }: Props) {
     };
   }, [userCountries]);
 
-  // Pre-compute searchable country data (avoids repeated toLowerCase calls during search)
+  // Code lookups, rebuilt only when their source data changes (not per keystroke)
+  const wishlistCodes = useMemo(
+    () => new Set(wishlistCountries.map((uc) => uc.country_code)),
+    [wishlistCountries]
+  );
+  const visitedCodes = useMemo(
+    () => new Set(visitedCountries.map((uc) => uc.country_code)),
+    [visitedCountries]
+  );
+  const countriesWithTrips = useMemo(
+    () => new Set(trips?.map((t) => t.country_code) ?? []),
+    [trips]
+  );
+
+  // Pre-compute searchable country data (avoids repeated toLowerCase calls
+  // during search), sorted by name ONCE. Everything downstream only filters,
+  // which preserves this order.
   const searchableCountries = useMemo(() => {
     if (!countries) return [];
-    return countries.map((c) => ({
-      ...c,
-      searchName: c.name.toLowerCase(),
-    }));
+    return countries
+      .map((c) => ({
+        ...c,
+        searchName: c.name.toLowerCase(),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [countries]);
 
   // Apply explore filters to countries (excluding status filter since Dreams doesn't use it)
   const filteredCountries = useMemo(() => {
     if (!searchableCountries.length) return [];
 
-    let filtered = [...searchableCountries];
+    let filtered = searchableCountries;
 
     // Apply continent filter (OR within category)
     if (filters.continents.length > 0) {
@@ -187,45 +233,28 @@ export function DreamsScreen({ navigation }: Props) {
     return filtered;
   }, [searchableCountries, filters]);
 
-  // Compute sorted countries: dreams first, then alphabetical, excluding visited
+  // Compute sorted countries: dreams first, then alphabetical, excluding visited.
+  // filteredCountries is already in name order, so one partitioning pass keeps
+  // both groups sorted without re-sorting per keystroke.
   const sortedCountries = useMemo((): ListItem[] => {
     if (!filteredCountries.length) return [];
 
-    const query = searchQuery.toLowerCase().trim();
-    const wishlistCodes = new Set(wishlistCountries.map((uc) => uc.country_code));
-    const visitedCodes = new Set(visitedCountries.map((uc) => uc.country_code));
-    const countriesWithTrips = new Set(trips?.map((t) => t.country_code) ?? []);
+    const query = deferredSearchQuery.toLowerCase().trim();
+    const wishlistedItems: DreamCountry[] = [];
+    const notWishlistedItems: DreamCountry[] = [];
 
-    // Filter by search, exclude visited
-    const filtered = filteredCountries
-      .filter((c) => !visitedCodes.has(c.code))
-      .filter((c) => !query || c.searchName.includes(query));
-
-    // Partition into wishlisted and not
-    const wishlisted = filtered
-      .filter((c) => wishlistCodes.has(c.code))
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    const notWishlisted = filtered
-      .filter((c) => !wishlistCodes.has(c.code))
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    // Dreams first, then rest alphabetically
-    const wishlistedItems: DreamCountry[] = wishlisted.map((c) => ({
-      code: c.code,
-      name: c.name,
-      region: c.region,
-      isWishlisted: true,
-      hasTrips: countriesWithTrips.has(c.code),
-    }));
-
-    const notWishlistedItems: DreamCountry[] = notWishlisted.map((c) => ({
-      code: c.code,
-      name: c.name,
-      region: c.region,
-      isWishlisted: false,
-      hasTrips: countriesWithTrips.has(c.code),
-    }));
+    for (const c of filteredCountries) {
+      if (visitedCodes.has(c.code)) continue;
+      if (query && !c.searchName.includes(query)) continue;
+      const isWishlisted = wishlistCodes.has(c.code);
+      (isWishlisted ? wishlistedItems : notWishlistedItems).push({
+        code: c.code,
+        name: c.name,
+        region: c.region,
+        isWishlisted,
+        hasTrips: countriesWithTrips.has(c.code),
+      });
+    }
 
     // Build the list with section headers
     // Each section needs to start on a fresh row, so we pad odd sections with placeholders
@@ -246,7 +275,7 @@ export function DreamsScreen({ navigation }: Props) {
     items.push(...notWishlistedItems);
 
     return items;
-  }, [filteredCountries, wishlistCountries, visitedCountries, trips, searchQuery]);
+  }, [filteredCountries, wishlistCodes, visitedCodes, countriesWithTrips, deferredSearchQuery]);
 
   const handleCountryPress = useCallback(
     (countryCode: string, countryName: string) => {
@@ -339,25 +368,34 @@ export function DreamsScreen({ navigation }: Props) {
             // Check if still mounted before updating state
             if (!isMountedRef.current) return;
 
+            // Keep the card hidden until the list has moved it into the dreams
+            // section. The optimistic cache write lands asynchronously (onMutate
+            // awaits cancelQueries), so resetting here flashed the card back at
+            // full opacity in its OLD slot for at least a frame.
+            awaitingMoveRef.current.add(countryCode);
+
             // After animation completes, add to wishlist
             addUserCountry.mutate(
               { country_code: countryCode, status: 'wishlist' },
               {
                 onError: () => {
                   if (!isMountedRef.current) return;
+                  // The card never moved (or was rolled back): show it again
+                  restoreCard(countryCode);
                   setSnackbar({
                     visible: true,
                     message: `Failed to add ${countryName} to dreams`,
                   });
                 },
+                // Safety net: by now the optimistic write has certainly landed.
+                // Covers an Undo whose removal lands in the same batch as the
+                // add, which leaves the card in place without a status change.
+                onSettled: () => {
+                  if (!isMountedRef.current) return;
+                  if (awaitingMoveRef.current.has(countryCode)) restoreCard(countryCode);
+                },
               }
             );
-
-            // Reset animation values
-            scale.setValue(1);
-            opacity.setValue(1);
-            translateY.setValue(0);
-            animatingCardsRef.current.delete(countryCode);
           });
         }, AIRPLANE_PULSE_DELAY_MS);
         pendingTimeoutsRef.current.add(timeoutId);
@@ -370,8 +408,17 @@ export function DreamsScreen({ navigation }: Props) {
         });
       }
     },
-    [addUserCountry, removeUserCountry, wishlistCountries, getAnimationValues]
+    [addUserCountry, removeUserCountry, wishlistCountries, getAnimationValues, restoreCard]
   );
+
+  // Once the list reflects a dreamed card's new status it has left its old
+  // slot, so restore its values before paint (layout effect) and it appears in
+  // place in the dreams section, with no frame at full opacity in the old slot.
+  useLayoutEffect(() => {
+    awaitingMoveRef.current.forEach((code) => {
+      if (wishlistCodes.has(code) || visitedCodes.has(code)) restoreCard(code);
+    });
+  }, [wishlistCodes, visitedCodes, restoreCard]);
 
   // Identity-stable wrappers around the handlers above. Each keeps a permanently
   // stable identity while always dispatching to the CURRENT implementation (the
@@ -529,16 +576,16 @@ export function DreamsScreen({ navigation }: Props) {
       <View style={styles.emptyState}>
         <Text style={styles.emptyIcon}>✨</Text>
         <Text style={styles.emptyTitle}>
-          {searchQuery ? 'No countries found' : 'Start dreaming!'}
+          {deferredSearchQuery ? 'No countries found' : 'Start dreaming!'}
         </Text>
         <Text style={styles.emptySubtitle}>
-          {searchQuery
+          {deferredSearchQuery
             ? 'Try a different search term'
             : 'Tap the airplane on any country to add it to your dreams'}
         </Text>
       </View>
     ),
-    [searchQuery]
+    [deferredSearchQuery]
   );
 
   const handleSnackbarUndo = useCallback(() => {

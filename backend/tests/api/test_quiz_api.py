@@ -642,6 +642,82 @@ class TestUploadUrls:
         for c in http.post.call_args_list:
             assert c.kwargs["headers"]["Authorization"] == "Bearer eyJ.service-role-key"
 
+    def test_mints_all_urls_concurrently(self, client: TestClient) -> None:
+        # Each mint is a Storage round trip; serial minting makes a 10-photo
+        # quiz wait 10 RTTs. Every call parks until all 10 are in flight at
+        # once, which only a concurrent mint can satisfy.
+        import asyncio
+
+        db = FakeDB()
+        quiz_id = db.seed_quiz()
+        count = 10
+        in_flight = 0
+        peak = 0
+        all_started: asyncio.Event | None = None
+
+        async def sign(url, headers=None, json=None):
+            nonlocal in_flight, peak, all_started
+            if all_started is None:
+                all_started = asyncio.Event()
+            in_flight += 1
+            peak = max(peak, in_flight)
+            if in_flight == count:
+                all_started.set()
+            try:
+                await asyncio.wait_for(all_started.wait(), timeout=1.0)
+            except TimeoutError:
+                pass
+            in_flight -= 1
+            resp = MagicMock()
+            resp.status_code = 200
+            path = url.split("/storage/v1/object/upload/sign/media/", 1)[1]
+            resp.json.return_value = {
+                "url": f"/object/upload/sign/media/{path}?token=signed-token"
+            }
+            return resp
+
+        http = AsyncMock()
+        http.post = AsyncMock(side_effect=sign)
+        resp = call(
+            client,
+            db,
+            "POST",
+            f"/quiz/{quiz_id}/upload-urls",
+            json={"count": count},
+            http=http,
+        )
+        assert resp.status_code == 200, resp.text
+        assert len(resp.json()["uploads"]) == count
+        assert peak == count
+
+    def test_upload_urls_one_failed_mint_is_502(self, client: TestClient) -> None:
+        db = FakeDB()
+        quiz_id = db.seed_quiz()
+        http = sign_http()
+        ok = http.post.side_effect
+        calls = 0
+
+        def flaky(url, headers=None, json=None):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                resp = MagicMock()
+                resp.status_code = 500
+                resp.json.return_value = {}
+                return resp
+            return ok(url, headers=headers, json=json)
+
+        http.post = AsyncMock(side_effect=flaky)
+        resp = call(
+            client,
+            db,
+            "POST",
+            f"/quiz/{quiz_id}/upload-urls",
+            json={"count": 4},
+            http=http,
+        )
+        assert resp.status_code == 502
+
     def test_upload_urls_other_users_quiz_404(self, client: TestClient) -> None:
         db = FakeDB()
         quiz_id = db.seed_quiz(owner_id=OTHER_USER_ID)

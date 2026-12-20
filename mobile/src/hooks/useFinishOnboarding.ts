@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { invalidateCountriesCache } from '@hooks/useCountries';
+import { preloadCountries } from '@hooks/useCountries';
 import { storeOnboardingComplete } from '@services/api';
 import { useAuthStore } from '@stores/authStore';
 
@@ -21,16 +21,23 @@ export function useFinishOnboarding() {
   const setNeedsPostSignupFlow = useAuthStore((s) => s.setNeedsPostSignupFlow);
 
   return useCallback(async () => {
-    try {
-      await storeOnboardingComplete();
-    } catch (e) {
-      console.warn('Failed to persist onboarding complete flag:', e);
+    // Passport must mount with countries on its first frame, or the stamps row
+    // renders empty even though stats come from the migration-seeded
+    // user-countries cache. Warm the module cache (instant when already loaded)
+    // rather than invalidating it: invalidation nulled the cache, so the
+    // passport mounted EMPTY and every mounted useCountries consumer reloaded
+    // 228 unchanged rows from SQLite in the same frame as the navigator swap.
+    const [persistResult] = await Promise.allSettled([
+      storeOnboardingComplete(),
+      preloadCountries(),
+    ]);
+    if (persistResult.status === 'rejected') {
+      console.warn('Failed to persist onboarding complete flag:', persistResult.reason);
     }
-    // Force passport screen to mount with fresh data: useCountries (SQLite-backed)
-    // can otherwise still be loading on the first frame, leaving the stamps row empty
-    // even though stats are populated from the migration-seeded user-countries cache.
-    invalidateCountriesCache();
-    await queryClient.invalidateQueries({ queryKey: ['user-countries'] });
+    // Refresh user-countries in the background. Awaiting this network refetch
+    // held the switch to Main for a full round trip; the passport renders from
+    // the seeded cache and updates when the refetch lands.
+    void queryClient.invalidateQueries({ queryKey: ['user-countries'] });
     setHasCompletedOnboarding(true);
     setNeedsPostSignupFlow(false);
   }, [queryClient, setHasCompletedOnboarding, setNeedsPostSignupFlow]);

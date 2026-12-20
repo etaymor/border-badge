@@ -94,7 +94,7 @@ function PlaceRow({ order, clock }: PlaceRowProps) {
   });
   return (
     <Animated.View style={[styles.row, style]} testID={`intro-trip-place-${order}`}>
-      <Image source={place.thumb} style={styles.rowThumb} contentFit="cover" cachePolicy="none" />
+      <Image source={place.thumb} style={styles.rowThumb} contentFit="cover" cachePolicy="memory" />
       <Text style={styles.rowName} numberOfLines={1}>
         {place.name}
       </Text>
@@ -217,7 +217,7 @@ export default function PhotoTripsBeat({
                 { left: tile.x, top: tile.y, width: tile.size, height: tile.size },
               ]}
             >
-              <Image source={source} style={styles.fill} contentFit="cover" cachePolicy="none" />
+              <Image source={source} style={styles.fill} contentFit="cover" cachePolicy="memory" />
               {trip ? <TripCheck order={order} clock={entrance} /> : null}
             </View>
           );
@@ -241,7 +241,7 @@ export default function PhotoTripsBeat({
           source={CAMERA_ROLL_TILES.find((tile) => tile.focus)?.source}
           style={styles.fill}
           contentFit="cover"
-          cachePolicy="none"
+          cachePolicy="memory"
         />
         <View style={styles.tagSlot}>
           <Animated.View style={[styles.tag, askStyle]}>
@@ -264,7 +264,7 @@ export default function PhotoTripsBeat({
                 source={source}
                 style={styles.coverImage}
                 contentFit="cover"
-                cachePolicy="none"
+                cachePolicy="memory"
               />
             ))}
           </View>

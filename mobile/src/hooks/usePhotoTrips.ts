@@ -16,6 +16,7 @@ import {
   getLastImportTime,
   getTripSegments,
   getAllCachedPhotos,
+  getTripSegmentSummary,
   segmentTripsFromCache,
   saveTripSegments,
   type TripSegmentRow,
@@ -130,6 +131,111 @@ function segmentToDisplay(row: TripSegmentRow): TripCandidateDisplay {
   };
 }
 
+/**
+ * Cluster trips from the raw photo cache and persist them as segments, for
+ * databases that predate the segments table. Heavy (loads every cached photo);
+ * runs only when no segments exist but photos do.
+ */
+async function rebuildSegmentsFromCache(
+  homeCountry: string | null
+): Promise<TripCandidateDisplay[]> {
+  const cachedPhotos = await getAllCachedPhotos();
+  const data = segmentTripsFromCache(cachedPhotos, homeCountry);
+
+  // Persist so future loads use the fast path
+  saveTripSegments(
+    data.candidates.map((c) => ({
+      id: c.id,
+      countryCode: c.countryCode,
+      startTime: c.dateRange.start.getTime(),
+      endTime: c.dateRange.end.getTime(),
+      photoCount: c.photoCount,
+      clusterCount: c.locationClusterIds.length,
+      previewUris: c.previewUris,
+      previewAssetIds: c.previewAssetIds,
+      clusterIds: c.locationClusterIds,
+      photoIds: c.photoIds,
+    }))
+  ).catch((err) => {
+    if (__DEV__) console.warn('[usePhotoTrips] Failed to persist segments:', err);
+  });
+
+  return data.candidates;
+}
+
+/** First preview URI from each of the first `limit` trips (newest first). */
+function firstPreviewUris(trips: TripCandidateDisplay[], limit: number): string[] {
+  const uris: string[] = [];
+  for (const trip of trips.slice(0, limit)) {
+    if (trip.previewUris.length > 0) {
+      uris.push(trip.previewUris[0]);
+    }
+  }
+  return uris;
+}
+
+const SUMMARY_PREVIEW_COUNT = 3;
+
+export interface PhotoTripsSummary {
+  tripCount: number;
+  previewUris: string[];
+  hasInitialImport: boolean;
+  isLoading: boolean;
+}
+
+/**
+ * Count + preview thumbnails of photo-discovered trips, for callouts.
+ *
+ * usePhotoTrips() parses every segment's photo/cluster id blobs to build full
+ * trip objects; the Trips tab only shows a count and three thumbnails, so this
+ * reads a COUNT and the newest three preview_uris instead.
+ */
+export function usePhotoTripsSummary(): PhotoTripsSummary {
+  const homeCountry = useOnboardingStore(selectHomeCountry);
+  const [summary, setSummary] = useState<Omit<PhotoTripsSummary, 'isLoading'>>({
+    tripCount: 0,
+    previewUris: [],
+    hasInitialImport: false,
+  });
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const [segmentSummary, importTime, photoCount] = await Promise.all([
+          getTripSegmentSummary(SUMMARY_PREVIEW_COUNT),
+          getLastImportTime(),
+          getCachedPhotoCount(),
+        ]);
+        let { tripCount, previewUris } = segmentSummary;
+
+        if (tripCount === 0 && photoCount > 0) {
+          // Same one-time migration usePhotoTrips performs.
+          const trips = await rebuildSegmentsFromCache(homeCountry);
+          tripCount = trips.length;
+          previewUris = firstPreviewUris(trips, SUMMARY_PREVIEW_COUNT);
+        }
+
+        if (!cancelled) {
+          setSummary({ tripCount, previewUris, hasInitialImport: importTime !== null });
+        }
+      } catch (error) {
+        if (__DEV__) console.error('[usePhotoTripsSummary] Failed to load summary:', error);
+      }
+      if (!cancelled) setIsLoading(false);
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [homeCountry]);
+
+  return { ...summary, isLoading };
+}
+
 export function usePhotoTrips(options?: UsePhotoTripsOptions): UsePhotoTripsResult {
   const { initialCountryCode } = options ?? {};
   const homeCountry = useOnboardingStore(selectHomeCountry);
@@ -173,28 +279,9 @@ export function usePhotoTrips(options?: UsePhotoTripsOptions): UsePhotoTripsResu
       } else if (photoCount > 0) {
         // Fallback: segments not yet written (pre-existing DB). Cluster from photos
         // and persist for next load.
-        const cachedPhotos = await getAllCachedPhotos();
+        const candidates = await rebuildSegmentsFromCache(homeCountry);
         if (!isMountedRef.current) return;
-        const data = segmentTripsFromCache(cachedPhotos, homeCountry);
-        setTrips(data.candidates);
-
-        // Persist so future loads use the fast path
-        saveTripSegments(
-          data.candidates.map((c) => ({
-            id: c.id,
-            countryCode: c.countryCode,
-            startTime: c.dateRange.start.getTime(),
-            endTime: c.dateRange.end.getTime(),
-            photoCount: c.photoCount,
-            clusterCount: c.locationClusterIds.length,
-            previewUris: c.previewUris,
-            previewAssetIds: c.previewAssetIds,
-            clusterIds: c.locationClusterIds,
-            photoIds: c.photoIds,
-          }))
-        ).catch((err) => {
-          if (__DEV__) console.warn('[usePhotoTrips] Failed to persist segments:', err);
-        });
+        setTrips(candidates);
       } else {
         setTrips([]);
       }
@@ -261,15 +348,7 @@ export function usePhotoTrips(options?: UsePhotoTripsOptions): UsePhotoTripsResu
   );
 
   // Preview URIs for callout (from first 3 trips)
-  const previewUris = useMemo(() => {
-    const uris: string[] = [];
-    for (const trip of trips.slice(0, 3)) {
-      if (trip.previewUris.length > 0 && uris.length < 3) {
-        uris.push(trip.previewUris[0]);
-      }
-    }
-    return uris;
-  }, [trips]);
+  const previewUris = useMemo(() => firstPreviewUris(trips, SUMMARY_PREVIEW_COUNT), [trips]);
 
   // Refresh: reload from cache (incremental scan happens via background sync)
   const refresh = useCallback(async () => {

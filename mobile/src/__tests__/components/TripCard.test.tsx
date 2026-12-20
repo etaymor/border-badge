@@ -98,4 +98,36 @@ describe('TripCard', () => {
     expect(card.props.accessibilityRole).toBe('button');
     expect(card.props.accessibilityLabel).toBe('View trip: Adventure in Paris');
   });
+
+  describe('cover image', () => {
+    it('renders the card-sized thumbnail instead of the full-res cover', () => {
+      render(
+        <TripCard
+          trip={{ ...mockTrip, cover_thumbnail_url: 'https://example.com/paris-1080.jpg' }}
+          flagEmoji="🇫🇷"
+          onPress={mockOnPress}
+        />
+      );
+
+      const image = screen.getByTestId('trip-card-cover-image');
+      expect(image.props.source).toEqual([
+        expect.objectContaining({ uri: 'https://example.com/paris-1080.jpg' }),
+      ]);
+    });
+
+    it('falls back to cover_image_url when the backend sends no thumbnail', () => {
+      render(<TripCard trip={mockTrip} flagEmoji="🇫🇷" onPress={mockOnPress} />);
+
+      const image = screen.getByTestId('trip-card-cover-image');
+      expect(image.props.source).toEqual([
+        expect.objectContaining({ uri: 'https://example.com/paris.jpg' }),
+      ]);
+    });
+
+    it('keys the image to the trip so a recycled cell never shows the old cover', () => {
+      render(<TripCard trip={mockTrip} flagEmoji="🇫🇷" onPress={mockOnPress} />);
+
+      expect(screen.getByTestId('trip-card-cover-image').props.recyclingKey).toBe('trip-1');
+    });
+  });
 });

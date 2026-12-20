@@ -31,9 +31,12 @@ export function PaywallScreen({ navigation }: Props) {
     if (hasPresented.current) return;
     hasPresented.current = true;
 
+    // The spinner stays up through RevenueCat init + the offerings fetch and
+    // goes only when the native paywall is actually presented.
+    const { cancelled, error } = await presentPaywall({
+      onPresenting: () => setIsLoading(false),
+    });
     setIsLoading(false);
-
-    const { cancelled, error } = await presentPaywall();
 
     // Track dismissal for non-purchase, non-cancel cases
     if (!cancelled && error) {

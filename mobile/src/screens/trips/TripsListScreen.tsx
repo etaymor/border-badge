@@ -19,7 +19,7 @@ import { TripCard } from '@components/ui';
 import { colors } from '@constants/colors';
 import { fonts } from '@constants/typography';
 import { useCountries } from '@hooks/useCountries';
-import { usePhotoTrips } from '@hooks/usePhotoTrips';
+import { usePhotoTripsSummary } from '@hooks/usePhotoTrips';
 import { useScreenEntrance } from '@hooks/useScreenEntrance';
 import { useStableCallback } from '@hooks/useStableCallback';
 import { Trip, useTrips, useUncategorizedTrip } from '@hooks/useTrips';
@@ -92,12 +92,13 @@ export function TripsListScreen({ navigation }: Props) {
   const { data: countries } = useCountries();
   const { data: userCountries } = useUserCountries();
   const { data: uncategorizedTrip } = useUncategorizedTrip();
+  // Count + 3 thumbnails only; the full usePhotoTrips() parses every segment.
   const {
-    trips: photoTrips,
+    tripCount: photoTripCount,
     previewUris,
     hasInitialImport,
     isLoading: isPhotoTripsLoading,
-  } = usePhotoTrips();
+  } = usePhotoTripsSummary();
   const [searchQuery, setSearchQuery] = useState('');
 
   // Staggered entrance animations for premium feel
@@ -250,7 +251,7 @@ export function TripsListScreen({ navigation }: Props) {
         {/* Photo Trips Callout - animates third */}
         <Animated.View style={[styles.photoTripsContainer, getAnimatedStyle(2)]}>
           <PhotoTripsCallout
-            tripCount={photoTrips.length}
+            tripCount={photoTripCount}
             previewUris={previewUris}
             hasInitialImport={hasInitialImport}
             onPress={handleViewPhotoTrips}
@@ -263,7 +264,7 @@ export function TripsListScreen({ navigation }: Props) {
       searchQuery,
       uncategorizedTrip?.entry_count,
       handleSavedPlacesPress,
-      photoTrips.length,
+      photoTripCount,
       previewUris,
       hasInitialImport,
       handleViewPhotoTrips,

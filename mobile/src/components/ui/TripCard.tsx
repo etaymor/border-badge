@@ -15,6 +15,8 @@ export interface TripCardTrip {
   name: string;
   date_range?: string;
   cover_image_url?: string | null;
+  /** Card-sized cover from the backend; preferred over the full-res cover_image_url. */
+  cover_thumbnail_url?: string | null;
 }
 
 interface TripCardProps {
@@ -100,6 +102,10 @@ export const TripCard = memo(function TripCard({
   // Deterministic fallback color
   const fallbackColor = useMemo(() => getTripColor(trip.id), [trip.id]);
 
+  // Card-sized cover when the backend provides one: uploaded covers are stored
+  // at up to 2048px, ~4x the pixels this 200pt card can show.
+  const coverUri = trip.cover_thumbnail_url || trip.cover_image_url;
+
   return (
     <View style={styles.shadowWrapper}>
       <Animated.View style={[styles.container, { transform: [{ scale: scaleValue }] }]}>
@@ -114,18 +120,23 @@ export const TripCard = memo(function TripCard({
         >
           {/* Background Image or Solid Color */}
           <View
-            style={[
-              styles.backgroundContainer,
-              !trip.cover_image_url && { backgroundColor: fallbackColor },
-            ]}
+            style={[styles.backgroundContainer, !coverUri && { backgroundColor: fallbackColor }]}
           >
-            {trip.cover_image_url ? (
+            {coverUri ? (
               <SharedTripImage tripId={trip.id} style={StyleSheet.absoluteFill}>
                 <Image
-                  source={{ uri: trip.cover_image_url }}
+                  testID="trip-card-cover-image"
+                  source={{ uri: coverUri }}
                   style={styles.backgroundImage}
                   contentFit="cover"
-                  transition={300}
+                  // A recycled cell must clear the previous trip's cover at once.
+                  recyclingKey={trip.id}
+                  // Memory cache so TripDetail can show this as its hero
+                  // placeholder instantly during the shared-element push.
+                  cachePolicy="memory-disk"
+                  // expo-image plays the transition even on a cache hit, so keep
+                  // it short: every remount/recycle would otherwise fade in.
+                  transition={150}
                 />
               </SharedTripImage>
             ) : null}

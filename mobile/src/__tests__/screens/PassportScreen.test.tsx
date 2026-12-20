@@ -3,6 +3,7 @@
  * Tests share functionality, stats calculation, and error cases.
  */
 
+import { FlatList } from 'react-native';
 import { fireEvent, render, screen } from '../utils/testUtils';
 import {
   createMockCountry,
@@ -291,6 +292,18 @@ describe('PassportScreen', () => {
       expect(screen.queryByTestId('photo-sync-card')).toBeNull();
     });
 
+    // The card sits ABOVE the search field. Removing it on the first keystroke
+    // pulled the field (and the caret under the user's thumb) up ~64pt.
+    it('keeps the slot card mounted while the user types a search', () => {
+      const countries = createMockCountriesForRegions();
+      mockHooksWithData({ countries, hasInitialImport: true });
+      render(<PassportScreen navigation={mockNavigation} route={mockRoute} />);
+
+      fireEvent.changeText(screen.getByPlaceholderText('Type Country'), 'j');
+
+      expect(screen.getByTestId('guess-where-card')).toBeTruthy();
+    });
+
     it('opens the photo import flow from the sync card', () => {
       const countries = createMockCountriesForRegions();
       mockHooksWithData({ countries, hasInitialImport: false });
@@ -299,6 +312,32 @@ describe('PassportScreen', () => {
       fireEvent.press(screen.getByTestId('photo-sync-card'));
 
       expect(mockNavigate).toHaveBeenCalledWith('PhotoImport', { autoStart: true });
+    });
+  });
+
+  // getItemLayout offsets have to include the ListHeaderComponent (VirtualizedList
+  // compares them to the raw scroll offset and never adds the header length),
+  // and the header here is variable-height. Wrong offsets shift the render
+  // window and viewability by the header height, so the list measures cells.
+  describe('List metrics', () => {
+    it('lets the FlatList measure cells instead of using fixed getItemLayout offsets', () => {
+      const countries = createMockCountriesForRegions();
+      mockHooksWithData({ countries, userCountries: [createMockUserCountryVisited('JP')] });
+      render(<PassportScreen navigation={mockNavigation} route={mockRoute} />);
+
+      expect(screen.UNSAFE_getByType(FlatList).props.getItemLayout).toBeUndefined();
+    });
+  });
+
+  describe('Share extension tutorial sheet', () => {
+    it('does not mount the tutorial sheet (or its video player) while hidden', () => {
+      const { useVideoPlayer } = jest.requireMock('expo-video');
+      const countries = createMockCountriesForRegions();
+      mockHooksWithData({ countries, userCountries: [createMockUserCountryVisited('JP')] });
+
+      render(<PassportScreen navigation={mockNavigation} route={mockRoute} />);
+
+      expect(useVideoPlayer).not.toHaveBeenCalled();
     });
   });
 });

@@ -49,6 +49,12 @@ export interface PaywallPresentationOptions {
    * present the dashboard's current offering.
    */
   offeringId?: string;
+  /**
+   * Called once, right before RevenueCat's native paywall is presented (after
+   * SDK init, log-in and the offerings fetch). Screens keep their loading UI
+   * until then; hiding it earlier left a blank screen for the whole fetch.
+   */
+  onPresenting?: () => void;
 }
 
 /** Look up price/currency for a product from cached offerings. */
@@ -105,6 +111,7 @@ export function usePaywallPresentation(location: PaywallLocation) {
           return { success: false, result: PAYWALL_RESULT.ERROR, cancelled: false, error: true };
         }
 
+        options?.onPresenting?.();
         const result = await RevenueCatUI.presentPaywall({
           // No offering argument means RevenueCat shows the current offering.
           ...(options?.offeringId ? { offering } : {}),

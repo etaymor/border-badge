@@ -272,3 +272,38 @@ describe('PersistentScanBanner quiz-build job', () => {
     jest.useRealTimers();
   });
 });
+
+describe('PersistentScanBanner render narrowing', () => {
+  it('does not re-render for store writes that cannot change the bar', () => {
+    patchJobSlice('trip-scan', {
+      phase: 'running',
+      progress: { phase: 'scanning', current: 50, total: 1000, percentage: 5 },
+    });
+    let commits = 0;
+    render(
+      <React.Profiler id="banner" onRender={() => (commits += 1)}>
+        <PersistentScanBanner focusedLeaf={mockFocusedLeaf} navigation={stubNavigation} />
+      </React.Profiler>
+    );
+    const baseline = commits;
+
+    act(() => {
+      // Same whole percent, new photo count: invisible to the bar.
+      patchJobSlice('trip-scan', {
+        progress: { phase: 'scanning', current: 51, total: 1000, percentage: 5.1 },
+      });
+      // Scan-screen preview detail: the bar never reads it.
+      patchJobSlice('trip-scan', {
+        detail: { countryPreviews: [], readingPreviews: [], isIncremental: false },
+      });
+    });
+    expect(commits).toBe(baseline);
+
+    act(() => {
+      patchJobSlice('trip-scan', {
+        progress: { phase: 'scanning', current: 60, total: 1000, percentage: 6 },
+      });
+    });
+    expect(commits).toBe(baseline + 1);
+  });
+});

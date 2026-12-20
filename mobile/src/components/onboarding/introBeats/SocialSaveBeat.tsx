@@ -44,7 +44,7 @@ interface PostChromeProps {
 function PostChrome({ logo, platform, handle, alignRight = false }: PostChromeProps) {
   return (
     <View style={[styles.chrome, alignRight && styles.chromeRight]}>
-      <Image source={logo} style={styles.logo} contentFit="contain" cachePolicy="none" />
+      <Image source={logo} style={styles.logo} contentFit="contain" cachePolicy="memory" />
       <View style={alignRight && styles.chromeTextRight}>
         <Text style={styles.platform}>{platform}</Text>
         <Text style={styles.handle}>{handle}</Text>
@@ -162,7 +162,7 @@ export default function SocialSaveBeat({
           source={SOCIAL_BACK_POST_PHOTO}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
-          cachePolicy="none"
+          cachePolicy="memory"
         />
         <View style={styles.backShade} />
         <PostChrome logo={INSTAGRAM_LOGO} platform="Instagram" handle="@lena.abroad" alignRight />
@@ -182,7 +182,7 @@ export default function SocialSaveBeat({
           source={SOCIAL_POST_PHOTO}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
-          cachePolicy="none"
+          cachePolicy="memory"
         />
         <LinearGradient
           colors={[withAlpha(colors.black, 0.45), withAlpha(colors.black, 0)]}
@@ -240,7 +240,7 @@ export default function SocialSaveBeat({
             source={ATLASI_APP_ICON}
             style={styles.savedIcon}
             contentFit="cover"
-            cachePolicy="none"
+            cachePolicy="memory"
           />
           <Text style={styles.savedBrand}>Atlasi</Text>
         </View>
@@ -250,7 +250,7 @@ export default function SocialSaveBeat({
               source={SOCIAL_POST_PHOTO}
               style={styles.savedThumb}
               contentFit="cover"
-              cachePolicy="none"
+              cachePolicy="memory"
             />
             <Animated.View style={[styles.savedPin, pinStyle]} testID="intro-share-pin">
               <IntroPin size={PIN_SIZE} />

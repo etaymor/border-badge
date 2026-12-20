@@ -90,6 +90,11 @@ class Trip(BaseModel):
     )
     name: str
     cover_image_url: str | None = None
+    # Display-only, computed per response (never stored or accepted on write):
+    # the cover to show (the explicit cover, else the trip's first entry photo)
+    # and that image resized for list cards. Edit forms read cover_image_url.
+    display_cover_url: str | None = None
+    cover_thumbnail_url: str | None = None
     date_range: str | None = None  # PostgreSQL daterange as string
     is_system: bool = False  # True for uncategorized/system trips
     created_at: datetime

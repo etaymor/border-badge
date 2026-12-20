@@ -6,20 +6,14 @@
  * - Country flag and name
  * - Date range display
  * - Spring press animation
- * - Staggered fade-in entrance animation
- * - Expandable inline trip selector
+ * - Staggered fade-in entrance animation (first screenful only)
+ * - Expandable inline trip selector (FlashList re-measures; no LayoutAnimation)
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  LayoutAnimation,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useCallback, useEffect } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRecyclingState } from '@shopify/flash-list';
 import Animated, {
   Easing,
   interpolate,
@@ -40,6 +34,13 @@ import { getFlagEmoji } from '@utils/flags';
 import { PhotoThumbnail } from './PhotoThumbnail';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/**
+ * Only the first screenful staggers in. A cell mounted later while scrolling
+ * (high index) would otherwise sit at opacity 0 for index * 50ms.
+ */
+const STAGGERED_ENTRANCE_MAX_INDEX = 6;
+const ENTRANCE_STAGGER_MS = 50;
 
 export interface PhotoTripCardProps {
   candidate: TripCandidateDisplay;
@@ -85,27 +86,34 @@ export function PhotoTripCard({
   const previewUris = candidate.previewUris.slice(0, 3);
   const previewAssetIds = candidate.previewAssetIds.slice(0, 3);
 
+  const staggerEntrance = !reducedMotion && index < STAGGERED_ENTRANCE_MAX_INDEX;
+
   // Animation values
   const scale = useSharedValue(1);
-  const entranceProgress = useSharedValue(0);
+  // Cells past the first screenful start fully visible
+  const entranceProgress = useSharedValue(staggerEntrance ? 0 : 1);
 
-  // Component state
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [isCreatingTrip, setIsCreatingTrip] = useState(false);
-  const [pendingTripId, setPendingTripId] = useState<string | null>(null);
-  const [isSelectingTrip, setIsSelectingTrip] = useState(false);
+  // Per-trip state. FlashList v2 recycles this component instance for other
+  // trips (keyExtractor is not the React key), so plain useState would carry
+  // one trip's expanded selector / pending selection over to another.
+  // useRecyclingState resets when the trip id changes, and its setter asks
+  // FlashList to re-measure the cell (so expanding needs no LayoutAnimation).
+  const [isExpanded, setIsExpanded] = useRecyclingState(false, [candidate.id]);
+  const [isCreatingTrip, setIsCreatingTrip] = useRecyclingState(false, [candidate.id]);
+  const [pendingTripId, setPendingTripId] = useRecyclingState<string | null>(null, [candidate.id]);
+  const [isSelectingTrip, setIsSelectingTrip] = useRecyclingState(false, [candidate.id]);
 
-  // Staggered entrance animation
+  // Staggered entrance animation (first screenful only)
   useEffect(() => {
-    if (reducedMotion) {
+    if (!staggerEntrance) {
       entranceProgress.value = 1;
-    } else {
-      entranceProgress.value = withDelay(
-        index * 50,
-        withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) })
-      );
+      return;
     }
-  }, [index, reducedMotion, entranceProgress]);
+    entranceProgress.value = withDelay(
+      index * ENTRANCE_STAGGER_MS,
+      withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) })
+    );
+  }, [index, staggerEntrance, entranceProgress]);
 
   // Entrance animation style
   const entranceStyle = useAnimatedStyle(() => ({
@@ -140,10 +148,10 @@ export function PhotoTripCard({
       return;
     }
 
-    // Otherwise toggle expansion with animation
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setIsExpanded(!isExpanded);
-  }, [selectedTripId, candidate, onSelectTrip, isExpanded]);
+    // Otherwise toggle expansion. No LayoutAnimation: animating a FlashList
+    // cell's height fights its own re-layout; the setter triggers a re-measure.
+    setIsExpanded((expanded) => !expanded);
+  }, [selectedTripId, candidate, onSelectTrip, setIsExpanded, setIsSelectingTrip]);
 
   const handleTripSelect = useCallback(
     async (tripId: string) => {
@@ -155,7 +163,7 @@ export function PhotoTripCard({
         setIsSelectingTrip(false);
       }
     },
-    [candidate, onSelectTrip]
+    [candidate, onSelectTrip, setPendingTripId, setIsSelectingTrip]
   );
 
   const handleCreateTrip = useCallback(
@@ -172,7 +180,7 @@ export function PhotoTripCard({
         setIsSelectingTrip(false);
       }
     },
-    [candidate, onCreateTrip, onSelectTrip]
+    [candidate, onCreateTrip, onSelectTrip, setIsCreatingTrip, setPendingTripId, setIsSelectingTrip]
   );
 
   const isLoading = isSelectingTrip || isLoadingSuggestions;

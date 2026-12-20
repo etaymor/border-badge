@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Keyboard,
@@ -17,6 +17,7 @@ import { OnboardingHeaderSpacer } from '@components/onboarding/OnboardingHeader'
 import { Text } from '@components/ui';
 import { colors } from '@constants/colors';
 import { fonts } from '@constants/typography';
+import { useAfterPushTransition } from '@hooks/useAfterPushTransition';
 import { useScreenEntrance } from '@hooks/useScreenEntrance';
 import type { OnboardingStackScreenProps } from '@navigation/types';
 import { Analytics } from '@services/analytics';
@@ -30,6 +31,12 @@ export function NameEntryScreen({ navigation }: Props) {
   const setDisplayName = useOnboardingStore((s) => s.setDisplayName);
   const [name, setName] = useState(displayName ?? '');
   const [error, setError] = useState('');
+  const inputRef = useRef<TextInput>(null);
+
+  // Raise the keyboard after the push lands, not during it: `autoFocus`
+  // started the keyboard animation (and a KeyboardAvoidingView relayout) in
+  // the same frames as the screen transition.
+  useAfterPushTransition(() => inputRef.current?.focus());
 
   // Premium entrance animation
   const { getAnimatedStyle, getButtonStyle } = useScreenEntrance({ elementCount: 4 });
@@ -86,6 +93,7 @@ export function NameEntryScreen({ navigation }: Props) {
               <BlurView intensity={60} tint="light" style={styles.inputGlassContainer}>
                 <View style={[styles.inputWrapper, error && styles.inputWrapperError]}>
                   <TextInput
+                    ref={inputRef}
                     style={styles.glassInput}
                     value={name}
                     onChangeText={(text) => {
@@ -96,7 +104,6 @@ export function NameEntryScreen({ navigation }: Props) {
                     placeholderTextColor={colors.stormGray}
                     autoCapitalize="words"
                     autoComplete="name"
-                    autoFocus
                     testID="name-entry-input"
                   />
                   {name.length > 0 && (

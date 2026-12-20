@@ -68,7 +68,6 @@ export function PassportScreen({ navigation }: Props) {
     viewabilityConfig,
     getRowAnimationValues,
     handleViewableItemsChanged,
-    computeLayoutData,
     getItemKey,
   } = animations;
 
@@ -298,21 +297,6 @@ export function PassportScreen({ navigation }: Props) {
     });
   }, [setFilters]);
 
-  // Layout data for FlatList
-  const layoutData = useMemo(
-    () => computeLayoutData(flatListData),
-    [computeLayoutData, flatListData]
-  );
-
-  const getItemLayout = useCallback(
-    (_: ArrayLike<ListItem> | null | undefined, index: number) => {
-      const length = layoutData.lengths[index] ?? 0;
-      const offset = layoutData.offsets[index] ?? 0;
-      return { length, offset, index };
-    },
-    [layoutData]
-  );
-
   // Render functions
   const renderStampRow = useCallback(
     (stamps: CountryDisplayItem[], rowKey: string) => {
@@ -375,8 +359,10 @@ export function PassportScreen({ navigation }: Props) {
   const showPasteButton = !clipboardDetectionEnabled;
 
   // List header
-  // Guess Where lives on the home surface (Q3), above the country search; it
-  // steps aside while the user is searching countries.
+  // Guess Where lives on the home surface (Q3), above the country search. It
+  // stays put while the user searches: it sits ABOVE the search field, so
+  // removing it on the first keystroke yanked the field (and the caret) ~64pt
+  // up under the user's thumb.
   const ListHeader = useMemo(
     () => (
       <PassportListHeader
@@ -393,7 +379,7 @@ export function PassportScreen({ navigation }: Props) {
         guessWhereSlot={
           // Nothing renders until the watermark resolves, so the wrong card
           // never flashes at the user this branch exists for.
-          searchQuery.length > 0 || importStateLoading ? null : showGuessWhere ? (
+          importStateLoading ? null : showGuessWhere ? (
             <GuessWhereCard
               onOpenIntro={handleOpenGuessWhereIntro}
               onOpenChallenges={handleOpenChallenges}
@@ -438,7 +424,13 @@ export function PassportScreen({ navigation }: Props) {
           data={flatListData}
           renderItem={renderItem}
           keyExtractor={getItemKey}
-          getItemLayout={getItemLayout}
+          // No getItemLayout on purpose. VirtualizedList compares getItemLayout
+          // offsets to the raw scroll offset and never adds the header length,
+          // so they must include this variable-height ListHeaderComponent (and
+          // exact script-font section header heights). Fixed per-type heights
+          // starting at 0 shifted the render window and viewability by the
+          // header height, leaving blank rows on fast flings. Measured cells
+          // (onLayout) are exact and cheap at <=~120 rows.
           ListHeaderComponent={ListHeader}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
@@ -491,7 +483,11 @@ export function PassportScreen({ navigation }: Props) {
         onEnable={handleEnableClipboardDetection}
       />
 
-      <ShareExtensionTutorialSheet visible={tutorialSheetVisible} onClose={handleCloseTutorial} />
+      {/* Mounted only while open: it creates a video player for a 1.2MB mp4 on
+          mount. Its close animation finishes before onClose flips this flag. */}
+      {tutorialSheetVisible && (
+        <ShareExtensionTutorialSheet visible onClose={handleCloseTutorial} />
+      )}
     </SafeAreaView>
   );
 }

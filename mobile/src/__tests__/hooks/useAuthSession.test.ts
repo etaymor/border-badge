@@ -7,7 +7,7 @@
  * - Subscription store sdkAvailable flag
  */
 
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import { useAuthSession } from '@hooks/useAuthSession';
 import { useAuthStore } from '@stores/authStore';
@@ -580,5 +580,31 @@ describe('useAuthSession', () => {
         expect(mockGetOnboardingComplete).toHaveBeenCalled();
       });
     });
+  });
+});
+
+describe('useAuthSession store subscription', () => {
+  beforeEach(() => {
+    mockGetSession.mockResolvedValue({ data: { session: null } });
+    mockOnAuthStateChange.mockReturnValue({
+      data: { subscription: { unsubscribe: jest.fn() } },
+    });
+  });
+
+  it('does not re-render the App root when the session refreshes', async () => {
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useAuthSession();
+    });
+    await waitFor(() => expect(result.current.isAppReady).toBe(true));
+    const before = renders;
+
+    act(() => {
+      // Hourly TOKEN_REFRESHED lands as a session write; actions never change.
+      useAuthStore.setState({ session: { ...mockSession, access_token: 'refreshed' } as never });
+      useAuthStore.setState({ hasCompletedOnboarding: true });
+    });
+    expect(renders).toBe(before);
   });
 });

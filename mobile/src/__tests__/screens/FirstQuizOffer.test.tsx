@@ -43,6 +43,7 @@ jest.mock('@services/analytics', () => ({
 
 jest.mock('@hooks/useCountries', () => ({
   invalidateCountriesCache: jest.fn(),
+  preloadCountries: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('@services/photoImport/photoCacheDb', () => ({

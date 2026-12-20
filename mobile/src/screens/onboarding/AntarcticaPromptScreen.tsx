@@ -16,7 +16,7 @@ import type { OnboardingStackScreenProps } from '@navigation/types';
 import { Analytics } from '@services/analytics';
 import { useOnboardingStore } from '@stores/onboardingStore';
 
-const antarcticaImage: ImageSourcePropType = require('../../../assets/country-images/continents/Antarctica.png');
+const antarcticaImage: ImageSourcePropType = require('../../../assets/country-images/continents/Antarctica.webp');
 
 type Props = OnboardingStackScreenProps<'AntarcticaPrompt'>;
 

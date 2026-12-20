@@ -8,7 +8,7 @@ import type { RootStackScreenProps } from '@navigation/types';
 type Props = RootStackScreenProps<'Onboarding'>;
 
 export function OnboardingScreen(_props: Props) {
-  const { setHasCompletedOnboarding } = useAuthStore();
+  const setHasCompletedOnboarding = useAuthStore((s) => s.setHasCompletedOnboarding);
 
   const handleComplete = async () => {
     setHasCompletedOnboarding(true);

@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   getAllCountries,
-  getCountriesByRegion as getCountriesByRegionFromDb,
   searchCountries as searchCountriesFromDb,
   getCountryByCode as getCountryByCodeFromDb,
   getCountriesByCodes as getCountriesByCodesFromDb,
@@ -51,6 +50,33 @@ export function invalidateCountriesCache(): void {
 }
 
 /**
+ * Warm the module-level countries cache without notifying consumers.
+ * Resolves immediately when the cache already holds countries; otherwise reads
+ * SQLite once. Use this (not invalidateCountriesCache) when a screen about to
+ * mount needs countries on its first frame: invalidation nulls the cache, which
+ * makes a fresh mount start empty and forces every mounted consumer to reload.
+ */
+export async function preloadCountries(): Promise<void> {
+  if (countriesCache && countriesCache.length > 0) return;
+  const hadEmptyCache = countriesCache !== null;
+  if (hadEmptyCache) {
+    // An empty read (e.g. taken before the first sync landed) is not a warm cache.
+    countriesCache = null;
+  }
+  try {
+    const countries = await getCachedCountries();
+    if (hadEmptyCache && countries.length > 0) {
+      // Consumers mounted with the stale empty list need the real data.
+      for (const listener of countriesCacheListeners) {
+        listener();
+      }
+    }
+  } catch {
+    // Consumers surface their own load errors.
+  }
+}
+
+/**
  * Hook to get all countries from local SQLite database.
  * Countries are synced on app launch via useCountriesSync().
  * Uses module-level caching to avoid repeated SQLite reads.
@@ -60,9 +86,19 @@ export function useCountries() {
   const [isLoading, setIsLoading] = useState(!countriesCache);
   const [error, setError] = useState<Error | null>(null);
   const isMountedRef = useRef(true);
+  // Synced in an effect (React-Compiler-safe), read only inside loadCountries.
+  const hasDataRef = useRef(data.length > 0);
+  useEffect(() => {
+    hasDataRef.current = data.length > 0;
+  }, [data]);
 
   const loadCountries = useCallback(async () => {
-    setIsLoading(true);
+    // Only a consumer with nothing to show enters the loading state. A reload
+    // after invalidateCountriesCache() keeps showing the current list until the
+    // fresh one lands, instead of flashing every consumer to a spinner.
+    if (!hasDataRef.current) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const countries = await getCachedCountries();
@@ -104,40 +140,19 @@ export function useCountries() {
 }
 
 /**
- * Hook to get countries filtered by region from local SQLite database.
+ * Hook to get countries filtered by region.
+ * Derived from the shared module cache (all countries, ordered by name - the
+ * same order as the SQL region query), so when the cache is warm the region
+ * list is available on the first render with no SQLite round trip and no
+ * loading frame.
  */
 export function useCountriesByRegion(region: string) {
-  const [data, setData] = useState<Country[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadCountries() {
-      try {
-        setIsLoading(true);
-        const countries = await getCountriesByRegionFromDb(region);
-        if (isMounted) {
-          setData(countries);
-          setIsLoading(false);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setError(err instanceof Error ? err : new Error('Failed to load countries'));
-          setIsLoading(false);
-        }
-      }
-    }
-
-    loadCountries();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [region]);
-
-  return { data, isLoading, error };
+  const { data: allCountries, isLoading: isLoadingAll, error } = useCountries();
+  const data = useMemo(
+    () => allCountries.filter((country) => country.region === region),
+    [allCountries, region]
+  );
+  return { data, isLoading: isLoadingAll && data.length === 0, error };
 }
 
 /**

@@ -175,7 +175,7 @@ export default function GuessWhereBeat({
           source={GUESS_PHOTO}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
-          cachePolicy="none"
+          cachePolicy="memory"
         />
         <Animated.View style={[styles.tag, tagStyle]}>
           <Text style={styles.tagText}>Where was this?</Text>

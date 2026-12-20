@@ -82,13 +82,19 @@ export function useUserCountries(): UseQueryResult<UserCountry[], Error> {
   // 1. Query data (from API/cache) - most authoritative when available
   // 2. Local SQLite data - instant display during onboarding transition
   //
-  // If query is loading but we have local data, use local data immediately.
-  // This prevents the empty/zero state flash after onboarding.
+  // If the query has no data yet (or an empty response during the migration
+  // race) but we have local data, use local data immediately. This prevents the
+  // empty/zero state flash after onboarding.
+  //
+  // Do NOT fall back just because the query is (re)fetching: localData is a
+  // mount-time snapshot, so after any add/remove invalidation it would replace
+  // fresh (and optimistically updated) cache data with stale rows — countries
+  // vanish and reappear when the refetch lands.
   const shouldUseLocal =
     localLoaded &&
     localData.length > 0 &&
     !query.isError &&
-    (isMigrating || query.isLoading || query.isFetching || !query.data || query.data.length === 0);
+    (isMigrating || !query.data || query.data.length === 0);
 
   if (shouldUseLocal) {
     return {
@@ -109,14 +115,66 @@ interface AddUserCountryInput {
   status: 'visited' | 'wishlist';
 }
 
+type UserCountriesSnapshot = Array<[readonly unknown[], UserCountry[] | undefined]>;
+
+interface OptimisticContext {
+  previous: UserCountriesSnapshot;
+}
+
+/**
+ * Apply an optimistic transform to every cached user-countries list (any
+ * session key) and return a snapshot for rollback.
+ */
+async function applyOptimistic(
+  queryClient: ReturnType<typeof useQueryClient>,
+  transform: (list: UserCountry[]) => UserCountry[]
+): Promise<OptimisticContext> {
+  // Cancel in-flight refetches so they can't overwrite the optimistic state
+  await queryClient.cancelQueries({ queryKey: ['user-countries'] });
+  const previous = queryClient.getQueriesData<UserCountry[]>({ queryKey: ['user-countries'] });
+  for (const [key, list] of previous) {
+    if (list) {
+      queryClient.setQueryData<UserCountry[]>(key, transform(list));
+    }
+  }
+  return { previous };
+}
+
+function rollback(
+  queryClient: ReturnType<typeof useQueryClient>,
+  context: OptimisticContext | undefined
+) {
+  if (!context) return;
+  for (const [key, list] of context.previous) {
+    queryClient.setQueryData(key, list);
+  }
+}
+
 export function useAddUserCountry() {
   const queryClient = useQueryClient();
 
-  return useMutation({
+  return useMutation<unknown, Error, AddUserCountryInput, OptimisticContext>({
     mutationFn: async ({ country_code, status }: AddUserCountryInput) => {
       const response = await api.post('/countries/user', { country_code, status });
       return response.data;
     },
+    onMutate: ({ country_code, status }) =>
+      applyOptimistic(queryClient, (list) => {
+        // Server upserts on (user, country): update status in place if present
+        if (list.some((uc) => uc.country_code === country_code)) {
+          return list.map((uc) => (uc.country_code === country_code ? { ...uc, status } : uc));
+        }
+        // Server orders by created_at desc, so a new row goes first
+        const optimistic: UserCountry = {
+          id: `optimistic-${country_code}`,
+          user_id: list[0]?.user_id ?? '',
+          country_code,
+          status,
+          created_at: new Date().toISOString(),
+          added_during_onboarding: false,
+        };
+        return [optimistic, ...list];
+      }),
     onSuccess: (_, variables) => {
       // Track country addition
       if (variables.status === 'visited') {
@@ -124,13 +182,15 @@ export function useAddUserCountry() {
       } else {
         Analytics.addCountryWishlist(variables.country_code);
       }
-
-      // Invalidate all user-countries queries (any session)
-      queryClient.invalidateQueries({ queryKey: ['user-countries'] });
     },
-    onError: (error) => {
+    onError: (error, _variables, context) => {
+      rollback(queryClient, context);
       console.error('Failed to add country:', error);
       // Error UI is handled by the calling component via mutation options
+    },
+    onSettled: () => {
+      // Invalidate all user-countries queries (any session) to reconcile with server
+      queryClient.invalidateQueries({ queryKey: ['user-countries'] });
     },
   });
 }
@@ -138,17 +198,20 @@ export function useAddUserCountry() {
 export function useRemoveUserCountry() {
   const queryClient = useQueryClient();
 
-  return useMutation({
+  return useMutation<void, Error, string, OptimisticContext>({
     mutationFn: async (countryCode: string) => {
       await api.delete(`/countries/user/by-code/${countryCode}`);
     },
-    onSuccess: () => {
-      // Invalidate all user-countries queries (any session)
-      queryClient.invalidateQueries({ queryKey: ['user-countries'] });
-    },
-    onError: (error) => {
+    onMutate: (countryCode) =>
+      applyOptimistic(queryClient, (list) => list.filter((uc) => uc.country_code !== countryCode)),
+    onError: (error, _variables, context) => {
+      rollback(queryClient, context);
       console.error('Failed to remove country:', error);
       // Error UI is handled by the calling component via mutation options
+    },
+    onSettled: () => {
+      // Invalidate all user-countries queries (any session) to reconcile with server
+      queryClient.invalidateQueries({ queryKey: ['user-countries'] });
     },
   });
 }

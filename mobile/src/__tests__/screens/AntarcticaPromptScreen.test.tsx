@@ -82,5 +82,25 @@ describe('AntarcticaPromptScreen', () => {
       // Fills its measurable animated container.
       expect(image.props.style).toEqual(expect.objectContaining({ width: '100%', height: '100%' }));
     });
+
+    it('ships the illustration as a compact WebP, not the 1.18MB PNG', () => {
+      // Source scan: the decode cost on mount scales with the file the screen
+      // requires, which jest's asset transform hides.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- node built-ins in a source-scan test
+      const fs = require('fs') as typeof import('fs');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- node built-ins in a source-scan test
+      const path = require('path') as typeof import('path');
+      const screenFile = path.join(
+        __dirname,
+        '../../screens/onboarding/AntarcticaPromptScreen.tsx'
+      );
+      const match = fs
+        .readFileSync(screenFile, 'utf8')
+        .match(/require\('([^']*continents\/Antarctica[^']*)'\)/);
+      expect(match).not.toBeNull();
+      const assetPath = path.resolve(path.dirname(screenFile), match![1]);
+      expect(path.extname(assetPath)).toBe('.webp');
+      expect(fs.statSync(assetPath).size).toBeLessThan(150 * 1024);
+    });
   });
 });

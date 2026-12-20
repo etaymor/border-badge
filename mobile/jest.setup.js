@@ -239,6 +239,9 @@ jest.mock('react-native-screen-transitions', () => {
       View: TransitionView,
       Pressable: TransitionPressable,
     },
+    // Screens read push progress (useAfterPushTransition); outside a real
+    // stack, report a settled push.
+    useScreenAnimation: () => ({ value: { current: { progress: 1 } } }),
   };
 });
 
