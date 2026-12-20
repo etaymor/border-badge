@@ -71,7 +71,13 @@ export function TripDetailScreen({ route, navigation }: Props) {
   const [coverImageError, setCoverImageError] = useState(false);
   const [showTutorialSheet, setShowTutorialSheet] = useState(false);
 
-  const { data: trip, isLoading: tripLoading, error: tripError } = useTrip(tripId);
+  // Seeded from the cached trips list, so the push renders the header at once
+  // instead of a full-screen spinner (both responses carry display_cover_url).
+  const {
+    data: trip,
+    isLoading: tripLoading,
+    error: tripError,
+  } = useTrip(tripId, { placeholderFromList: true });
   const {
     data: entriesData,
     isLoading: entriesLoading,
@@ -97,9 +103,14 @@ export function TripDetailScreen({ route, navigation }: Props) {
       (uc) => uc.country_code === trip?.country_code && uc.status === 'visited'
     ) ?? false;
 
-  // Photo import state - show button only if no import has happened yet OR this country has photos
-  const { hasPhotos, hasInitialImport } = useCountryPhotoInfo(trip?.country_code);
-  const showPhotoImportButton = !hasInitialImport || hasPhotos;
+  // Photo import state - show button only if no import has happened yet OR this country has photos.
+  // Hidden until the info has loaded so the pre-load defaults don't flash the button in, then out.
+  const {
+    hasPhotos,
+    hasInitialImport,
+    isLoaded: photoInfoLoaded,
+  } = useCountryPhotoInfo(trip?.country_code, { includeTripCount: false });
+  const showPhotoImportButton = photoInfoLoaded && (!hasInitialImport || hasPhotos);
 
   // Auto-navigate to EntryForm when coming from photo import with prefill data
   useEffect(() => {
@@ -114,7 +125,16 @@ export function TripDetailScreen({ route, navigation }: Props) {
     }
   }, [prefillPlace, prefillPhotos, tripId, navigation]);
 
-  const hasCoverPhoto = !!trip?.cover_image_url && !coverImageError;
+  // display_cover_url applies the same first-entry-photo fallback as the list
+  // card; cover_image_url is the fallback for an older backend.
+  const heroUri = trip?.display_cover_url || trip?.cover_image_url;
+  const hasCoverPhoto = !!heroUri && !coverImageError;
+  // The card already loaded this smaller image into memory: show it while the
+  // full-res hero loads, so the shared-element push never lands on a blank.
+  const heroPlaceholder =
+    trip?.cover_thumbnail_url && trip.cover_thumbnail_url !== heroUri
+      ? { uri: trip.cover_thumbnail_url }
+      : undefined;
 
   const handleAddEntry = useCallback(() => {
     navigation.navigate('EntryForm', { tripId });
@@ -229,7 +249,10 @@ export function TripDetailScreen({ route, navigation }: Props) {
     dismissShareExtensionTutorial();
   }, [dismissShareExtensionTutorial]);
 
-  const renderFooter = useCallback(
+  // An element, not a component: FlatList mounts a function passed here as a
+  // component type, so a new callback identity (every isFetchingNextPage flip)
+  // would remount ShareExtensionCallout on each page load.
+  const listFooter = useMemo(
     () => (
       <View>
         {isFetchingNextPage && (
@@ -282,7 +305,9 @@ export function TripDetailScreen({ route, navigation }: Props) {
           <SharedTripImage tripId={tripId} style={styles.sharedImageContainer}>
             <ExpoImage
               testID="trip-detail-cover-image"
-              source={{ uri: trip.cover_image_url! }}
+              source={{ uri: heroUri! }}
+              placeholder={heroPlaceholder}
+              placeholderContentFit="cover"
               style={styles.coverImage}
               contentFit="cover"
               recyclingKey={tripId}
@@ -310,6 +335,7 @@ export function TripDetailScreen({ route, navigation }: Props) {
                   style={styles.glassButtonWrapper}
                   onPress={handleImportPhotos}
                   hitSlop={8}
+                  testID="trip-photo-import-button"
                 >
                   <BlurView intensity={20} tint="dark" style={styles.glassButton}>
                     <Ionicons name="images-outline" size={20} color="#fff" />
@@ -337,7 +363,12 @@ export function TripDetailScreen({ route, navigation }: Props) {
             <GlassBackButton onPress={() => navigation.goBack()} />
             <View style={styles.headerRightIcons}>
               {showPhotoImportButton && (
-                <Pressable onPress={handleImportPhotos} hitSlop={8} style={styles.actionButton}>
+                <Pressable
+                  onPress={handleImportPhotos}
+                  hitSlop={8}
+                  style={styles.actionButton}
+                  testID="trip-photo-import-button"
+                >
                   <Ionicons name="images-outline" size={22} color={colors.midnightNavy} />
                 </Pressable>
               )}
@@ -361,6 +392,7 @@ export function TripDetailScreen({ route, navigation }: Props) {
         </View>
       ) : (
         <FlatList
+          testID="trip-entries-grid"
           data={entries}
           keyExtractor={(item) => item.id}
           renderItem={renderEntry}
@@ -368,13 +400,17 @@ export function TripDetailScreen({ route, navigation }: Props) {
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={styles.entriesListContent}
           ListHeaderComponent={entries.length > 0 ? renderHeader : null}
-          ListFooterComponent={renderFooter}
+          ListFooterComponent={listFooter}
           ListEmptyComponent={<EmptyState onAddEntry={handleAddEntry} isVisited={isVisited} />}
           showsVerticalScrollIndicator={false}
-          removeClippedSubviews={true}
-          maxToRenderPerBatch={10}
-          windowSize={5}
-          initialNumToRender={6}
+          // Image-heavy 2-column grid: windowSize 5 (2 screens each way) plus
+          // removeClippedSubviews blanked cells on fast flings. FlashList is not
+          // used because EntryGridCard keeps per-item useState (imageError),
+          // which would leak across recycled cells.
+          removeClippedSubviews={false}
+          maxToRenderPerBatch={8}
+          windowSize={11}
+          initialNumToRender={8}
           onEndReached={handleEndReached}
           onEndReachedThreshold={0.5}
         />
@@ -417,8 +453,9 @@ export function TripDetailScreen({ route, navigation }: Props) {
         testID="trip-deleted-snackbar"
       />
 
-      {/* Share Extension Tutorial Sheet */}
-      <ShareExtensionTutorialSheet visible={showTutorialSheet} onClose={handleCloseTutorial} />
+      {/* Mounted only while open: it creates a video player for a 1.2MB mp4 on
+          mount. Its close animation finishes before onClose flips this flag. */}
+      {showTutorialSheet && <ShareExtensionTutorialSheet visible onClose={handleCloseTutorial} />}
     </View>
   );
 }

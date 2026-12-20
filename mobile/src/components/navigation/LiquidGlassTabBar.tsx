@@ -11,6 +11,13 @@ import {
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
+import Reanimated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@constants/colors';
@@ -52,6 +59,15 @@ const SPRING_TENSION_IN = 400;
 
 /** Spring tension for press-out animation */
 const SPRING_TENSION_OUT = 300;
+
+/** Hide/show slide for HIDDEN_TAB_BAR_SCREENS pushes and pops */
+const HIDE_DURATION_MS = 180;
+
+/**
+ * How far below its resting place the hidden bar sits: comfortably more than
+ * the bar's own height (~62pt) plus its shadow, added to the bottom inset.
+ */
+const HIDE_OFFSET = 120;
 
 // ============ RESPONSIVE PADDING ============
 /** Breakpoint for iPhone SE and smaller */
@@ -185,15 +201,39 @@ function LiquidGlassTabBar({ state, descriptors, navigation }: BottomTabBarProps
     'display' in flattenedTabBarStyle &&
     flattenedTabBarStyle.display === 'none';
 
-  if (isHidden) {
-    return null;
-  }
+  // Stay mounted while hidden. Returning null unmounted and remounted the
+  // native BlurView on every push into / pop out of a HIDDEN_TAB_BAR_SCREENS
+  // screen - mid-transition. Slide it off instead (UI thread), and make the
+  // hidden bar inert: no touches, nothing for VoiceOver. The bar is absolutely
+  // positioned and no screen pads via useBottomTabBarHeight, so hiding it this
+  // way changes no screen's layout or safe-area insets.
+  const hidden = !!isHidden;
+  const reduceMotion = useReducedMotion();
+  const hideOffset = insets.bottom + HIDE_OFFSET;
+  const hideProgress = useSharedValue(hidden ? 1 : 0);
+
+  useEffect(() => {
+    hideProgress.value = withTiming(hidden ? 1 : 0, {
+      duration: reduceMotion ? 0 : HIDE_DURATION_MS,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [hidden, reduceMotion, hideProgress]);
+
+  const hideStyle = useAnimatedStyle(() => ({
+    opacity: 1 - hideProgress.value,
+    transform: [{ translateY: hideProgress.value * hideOffset }],
+  }));
 
   return (
-    <View
+    <Reanimated.View
+      testID="liquid-glass-tab-bar"
+      pointerEvents={hidden ? 'none' : 'box-none'}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       style={[
         styles.container,
         { paddingBottom: insets.bottom || 8, paddingHorizontal: horizontalPadding },
+        hideStyle,
       ]}
     >
       {/* Outer shadow layer */}
@@ -246,7 +286,7 @@ function LiquidGlassTabBar({ state, descriptors, navigation }: BottomTabBarProps
           </View>
         </BlurView>
       </View>
-    </View>
+    </Reanimated.View>
   );
 }
 

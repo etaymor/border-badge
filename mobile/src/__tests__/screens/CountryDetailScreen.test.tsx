@@ -3,7 +3,8 @@
  * Tests button rendering, navigation, and share overlay functionality.
  */
 
-import { fireEvent, render, screen, waitFor } from '../utils/testUtils';
+import { Animated } from 'react-native';
+import { act, fireEvent, render, screen, waitFor } from '../utils/testUtils';
 import {
   createMockTrip,
   createMockCountry,
@@ -107,6 +108,7 @@ function mockHooksWithData({
     hasPhotos: false,
     tripCount: 0,
     isLoading: false,
+    isLoaded: true,
     hasInitialImport: false,
   });
 }
@@ -167,6 +169,7 @@ describe('CountryDetailScreen', () => {
         hasPhotos: true,
         tripCount: 1,
         isLoading: false,
+        isLoaded: true,
         hasInitialImport: true,
       });
 
@@ -188,6 +191,7 @@ describe('CountryDetailScreen', () => {
         hasPhotos: true,
         tripCount: 3,
         isLoading: false,
+        isLoaded: true,
         hasInitialImport: true,
       });
 
@@ -209,6 +213,7 @@ describe('CountryDetailScreen', () => {
         hasPhotos: false,
         tripCount: 0,
         isLoading: false,
+        isLoaded: true,
         hasInitialImport: true,
       });
 
@@ -638,6 +643,91 @@ describe('CountryDetailScreen', () => {
       callback(2);
 
       expect(removeUserCountryMutate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Push-transition stability', () => {
+    const route = createMockRoute({ countryId: 'JP', countryName: 'Japan', countryCode: 'JP' });
+
+    function getList() {
+      return screen.UNSAFE_getByType(Animated.FlatList);
+    }
+
+    it('does not mount the RefreshControl refreshing during the initial trips load', () => {
+      const country = createMockCountry({ code: 'JP', name: 'Japan', region: 'Asia' });
+      mockHooksWithData({ country, trips: [], isLoading: true });
+
+      render(<CountryDetailScreen navigation={mockNavigation} route={route} />);
+
+      expect(getList().props.refreshing).toBe(false);
+    });
+
+    it('shows refreshing only while a user-initiated pull-to-refresh is in flight', async () => {
+      const country = createMockCountry({ code: 'JP', name: 'Japan', region: 'Asia' });
+      let resolveRefetch: () => void = () => {};
+      const refetch = jest.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveRefetch = resolve;
+          })
+      );
+      mockHooksWithData({ country, trips: [], refetch });
+
+      render(<CountryDetailScreen navigation={mockNavigation} route={route} />);
+      expect(getList().props.refreshing).toBe(false);
+
+      act(() => {
+        getList().props.onRefresh();
+      });
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(getList().props.refreshing).toBe(true);
+
+      await act(async () => {
+        resolveRefetch();
+      });
+      expect(getList().props.refreshing).toBe(false);
+    });
+
+    it('keeps the native onScroll handler and hero interpolations stable across re-renders', () => {
+      const country = createMockCountry({ code: 'JP', name: 'Japan', region: 'Asia' });
+      mockHooksWithData({ country, trips: [] });
+
+      const { rerender } = render(
+        <CountryDetailScreen navigation={mockNavigation} route={route} />
+      );
+      const firstOnScroll = getList().props.onScroll;
+
+      // Simulate a mount-time data update (e.g. trips/user countries arriving).
+      mockHooksWithData({
+        country,
+        trips: [createMockTrip({ id: 'trip-1', name: 'Tokyo Trip', country_code: 'JP' })],
+        userCountries: [createMockUserCountry({ country_code: 'JP', status: 'visited' })],
+      });
+      rerender(<CountryDetailScreen navigation={mockNavigation} route={route} />);
+
+      expect(getList().props.onScroll).toBe(firstOnScroll);
+    });
+
+    it('does not show the photo button before photo info has loaded', () => {
+      const country = createMockCountry({ code: 'JP', name: 'Japan', region: 'Asia' });
+      mockHooksWithData({
+        country,
+        trips: [],
+        userCountries: [createMockUserCountry({ country_code: 'JP', status: 'visited' })],
+      });
+      // Pre-load defaults from the hook: hasInitialImport is still false.
+      jest.spyOn(useCountryPhotoInfoModule, 'useCountryPhotoInfo').mockReturnValue({
+        hasPhotos: false,
+        tripCount: 0,
+        isLoading: true,
+        isLoaded: false,
+        hasInitialImport: false,
+      });
+
+      render(<CountryDetailScreen navigation={mockNavigation} route={route} />);
+
+      expect(screen.getByText('Add Trip')).toBeTruthy();
+      expect(screen.queryByText('Find via Photos')).toBeNull();
     });
   });
 });

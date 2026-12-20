@@ -85,7 +85,13 @@ function syncRevenueCat(
  * Returns `isAppReady` which becomes true after session restoration completes.
  */
 export function useAuthSession(): { isAppReady: boolean } {
-  const { signOut, setSession, setIsLoading, setHasCompletedOnboarding } = useAuthStore();
+  // Per-field selectors: this hook runs at the App root, and a bare
+  // whole-store subscription re-rendered the tree on every session write
+  // (including the hourly TOKEN_REFRESHED).
+  const signOut = useAuthStore((s) => s.signOut);
+  const setSession = useAuthStore((s) => s.setSession);
+  const setIsLoading = useAuthStore((s) => s.setIsLoading);
+  const setHasCompletedOnboarding = useAuthStore((s) => s.setHasCompletedOnboarding);
   const [isAppReady, setIsAppReady] = useState(false);
 
   const fetchUsageLimits = useCallback(async () => {

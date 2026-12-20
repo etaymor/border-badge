@@ -2,6 +2,23 @@ import { fireEvent, render, screen } from '../utils/testUtils';
 
 import LiquidGlassTabBar from '@components/navigation/LiquidGlassTabBar';
 
+// Count BlurView mounts so the hide/show path can prove it never remounts the
+// (expensive, native) blur layer.
+let mockBlurMounts = 0;
+jest.mock('expo-blur', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const mockReact = require('react') as typeof import('react');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native') as typeof import('react-native');
+  function BlurView({ children }: { children?: React.ReactNode }) {
+    mockReact.useEffect(() => {
+      mockBlurMounts += 1;
+    }, []);
+    return mockReact.createElement(View, { testID: 'tab-bar-blur' }, children);
+  }
+  return { BlurView };
+});
+
 // Mock expo-haptics
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(),
@@ -115,5 +132,49 @@ describe('LiquidGlassTabBar', () => {
     fireEvent.press(screen.getByTestId('tab-dreams'));
 
     expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
+  });
+
+  describe('hiding on HIDDEN_TAB_BAR_SCREENS', () => {
+    const withHidden = (hidden: boolean) => {
+      const props = createMockProps(0);
+      (props.descriptors as Record<string, { options: Record<string, unknown> }>)[
+        'passport-key'
+      ].options.tabBarStyle = hidden ? { display: 'none' } : undefined;
+      return props;
+    };
+
+    beforeEach(() => {
+      mockBlurMounts = 0;
+    });
+
+    it('keeps the bar mounted but non-interactive and hidden from accessibility', () => {
+      render(<LiquidGlassTabBar {...withHidden(true)} />);
+
+      // Hidden from accessibility, so opt in to finding hidden elements.
+      const bar = screen.getByTestId('liquid-glass-tab-bar', { includeHiddenElements: true });
+      expect(bar.props.pointerEvents).toBe('none');
+      expect(bar.props.accessibilityElementsHidden).toBe(true);
+      expect(bar.props.importantForAccessibility).toBe('no-hide-descendants');
+      expect(screen.getByTestId('tab-bar-blur', { includeHiddenElements: true })).toBeTruthy();
+      // And invisible to queries that respect accessibility (VoiceOver parity).
+      expect(screen.queryByTestId('tab-passport')).toBeNull();
+    });
+
+    it('is interactive when visible', () => {
+      render(<LiquidGlassTabBar {...withHidden(false)} />);
+
+      const bar = screen.getByTestId('liquid-glass-tab-bar');
+      expect(bar.props.pointerEvents).toBe('box-none');
+      expect(bar.props.accessibilityElementsHidden).toBe(false);
+    });
+
+    it('never remounts the blur layer when toggling hidden <-> visible', () => {
+      const { rerender } = render(<LiquidGlassTabBar {...withHidden(false)} />);
+      rerender(<LiquidGlassTabBar {...withHidden(true)} />);
+      rerender(<LiquidGlassTabBar {...withHidden(false)} />);
+      rerender(<LiquidGlassTabBar {...withHidden(true)} />);
+
+      expect(mockBlurMounts).toBe(1);
+    });
   });
 });

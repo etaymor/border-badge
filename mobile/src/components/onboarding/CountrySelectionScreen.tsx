@@ -76,6 +76,11 @@ export default function CountrySelectionScreen({ config }: CountrySelectionScree
   const [inputDisabled, setInputDisabled] = useState(false);
   const hasNavigatedRef = useRef(false);
   const searchInputRef = useRef<TextInput>(null);
+  // Selection whose (persisted) store write is deferred off the frame that
+  // starts the celebration; committed exactly once, before navigating.
+  const pendingSelectionRef = useRef<Country | null>(null);
+  const frameIdsRef = useRef<Set<number>>(new Set());
+  const timeoutIdsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   const { data: countries, isLoading, error, refetch } = useCountries();
   const currentSelection = getCurrentSelection();
@@ -93,12 +98,55 @@ export default function CountrySelectionScreen({ config }: CountrySelectionScree
     }, [])
   );
 
-  // Safe navigation wrapper
+  // Cancel staged work if the screen unmounts mid-celebration
+  useEffect(() => {
+    const frameIds = frameIdsRef.current;
+    const timeoutIds = timeoutIdsRef.current;
+    return () => {
+      frameIds.forEach((id) => cancelAnimationFrame(id));
+      frameIds.clear();
+      timeoutIds.forEach((id) => clearTimeout(id));
+      timeoutIds.clear();
+    };
+  }, []);
+
+  const nextFrame = (fn: () => void) => {
+    const id = requestAnimationFrame(() => {
+      frameIdsRef.current.delete(id);
+      fn();
+    });
+    frameIdsRef.current.add(id);
+  };
+
+  const afterCurrentTask = (fn: () => void) => {
+    const id = setTimeout(() => {
+      timeoutIdsRef.current.delete(id);
+      fn();
+    }, 0);
+    timeoutIdsRef.current.add(id);
+  };
+
+  const commitPendingSelection = () => {
+    const country = pendingSelectionRef.current;
+    if (!country) return;
+    pendingSelectionRef.current = null;
+    onCountrySelect(country);
+  };
+
+  // Safe navigation wrapper. Hiding the modal and pushing the next screen are
+  // split across two frames so the native modal dismissal and the push's first
+  // frame don't land together. The overlay has already faded to opacity 0 by
+  // the time the celebration completes, so the extra frame is invisible.
+  // Deliberately a single animation frame, not InteractionManager: the old
+  // runAfterInteractions wait was removed in f289e834 for a snappier hand-off,
+  // and the iOS focus-restoration it was entangled with is handled by keeping
+  // the input non-editable (inputDisabled) until the screen refocuses.
   const handleNavigateNext = () => {
     if (!hasNavigatedRef.current) {
       hasNavigatedRef.current = true;
+      commitPendingSelection();
       setShowSelection(false);
-      onNavigateNext();
+      nextFrame(onNavigateNext);
     }
   };
 
@@ -125,20 +173,25 @@ export default function CountrySelectionScreen({ config }: CountrySelectionScree
     setSearchQuery('');
     setShowDropdown(false);
 
-    // 3. Update store
-    onCountrySelect(country);
-
-    // 4. Trigger haptic feedback
+    // 3. Trigger haptic feedback
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-    // 5. Show celebration overlay
+    // 4. Mount the celebration overlay. It mounts invisible (selectionOpacity
+    //    is 0 until playCelebration fades it in), so this frame only pays for
+    //    the Modal + BlurView mount.
+    pendingSelectionRef.current = country;
     setSelectedCountryData(country);
     setShowSelection(true);
     hasNavigatedRef.current = false;
 
-    // 6. Play celebration then navigate directly (no InteractionManager)
-    playCelebration(() => {
-      handleNavigateNext();
+    // 5. Next frame: start the (native-driven) celebration, so its first
+    //    frames aren't eaten by the mount. Then, once the animation has been
+    //    handed to the native driver, run the persisted store write.
+    nextFrame(() => {
+      playCelebration(() => {
+        handleNavigateNext();
+      });
+      afterCurrentTask(commitPendingSelection);
     });
   };
 

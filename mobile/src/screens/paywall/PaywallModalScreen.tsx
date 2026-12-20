@@ -27,7 +27,10 @@ const FEATURE_MESSAGES: Record<GatedFeature, string> = {
 
 export function PaywallModalScreen({ navigation, route }: Props) {
   const feature = (route.params?.feature as GatedFeature) || 'entries';
-  const [isLoading, setIsLoading] = useState(false);
+  // Starts loading: the paywall auto-presents on mount, so the button shows its
+  // spinner from the first frame instead of flashing "View Options" for the
+  // auto-present delay.
+  const [isLoading, setIsLoading] = useState(true);
   const hasPresented = useRef(false);
   const { presentPaywall } = usePaywallPresentation('modal');
   const { presentWinback } = useWinbackOffer('modal');

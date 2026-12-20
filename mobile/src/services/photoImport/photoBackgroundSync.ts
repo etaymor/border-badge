@@ -38,6 +38,7 @@ import {
 } from '@services/jobs/jobRuntimeState';
 import type { LibraryJobKind } from '@services/jobs/jobTypes';
 import type { PhotoWithLocation, ScanProgress } from './types';
+import { InteractionManager } from 'react-native';
 
 // Lazy imports to avoid circular dependency
 let _extractPhotosWithLocation: typeof import('./photoImportService').extractPhotosWithLocation;
@@ -63,6 +64,27 @@ async function getBackgroundSyncDeps() {
   };
 }
 
+// Dynamic import breaks the cycle: photoTaggingService imports
+// isBackgroundSyncInProgress from this module.
+let _runTaggingPass: () => Promise<unknown> = () =>
+  import('./photoTaggingService').then((module) => module.maybeRunTaggingPass());
+
+/**
+ * Test seam. Jest cannot follow this module's dynamic `import()`s (no
+ * --experimental-vm-modules), so tests pre-seed the lazily-resolved deps.
+ */
+export function _setBackgroundSyncDepsForTests(deps: {
+  extractPhotosWithLocation: typeof import('./photoImportService').extractPhotosWithLocation;
+  photoToCachedPhoto: typeof import('./photoClusteringCache').photoToCachedPhoto;
+  MediaLibrary: typeof import('expo-media-library');
+  runTaggingPass: () => Promise<unknown>;
+}): void {
+  _extractPhotosWithLocation = deps.extractPhotosWithLocation;
+  _photoToCachedPhoto = deps.photoToCachedPhoto;
+  _MediaLibrary = deps.MediaLibrary;
+  _runTaggingPass = deps.runTaggingPass;
+}
+
 // Module-level state for refresh coordination (shared by background sync and
 // ensureFreshLibrary - one lock, one controller, so a trip scan's
 // abortBackgroundSync() aborts EITHER kind of refresh).
@@ -72,6 +94,28 @@ let backgroundSyncId = 0;
 
 // Minimum interval between background syncs (1 hour)
 const BACKGROUND_SYNC_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * How long after a background sync settles before the opportunistic tagging
+ * pass may start. The sync runs in the foreground-resume burst, so without a
+ * delay the pass (up to 400 Vision calls + a whole-library intent sweep) lands
+ * on top of the first screen transitions. The pass is opportunistic; a few
+ * seconds late costs nothing.
+ */
+export const TAGGING_PASS_DEFER_MS = 5_000;
+
+/**
+ * Start the tagging pass once the foreground has settled: wait out the resume
+ * burst, then let any in-flight InteractionManager interactions finish. The
+ * pass re-checks its own gates (lock, interval, permission) when it runs.
+ */
+function scheduleDeferredTaggingPass(): void {
+  setTimeout(() => {
+    InteractionManager.runAfterInteractions(() => {
+      void _runTaggingPass().catch(() => {});
+    });
+  }, TAGGING_PASS_DEFER_MS);
+}
 
 export interface RefreshProgress {
   current: number;
@@ -307,6 +351,13 @@ export async function performBackgroundPhotoSync(
     return null;
   }
 
+  // Tagging only makes sense when there is a usable cache and nobody else is
+  // about to write to it: after a completed sync, or when the sync was merely
+  // hourly-throttled (the cache is already fresh). NOT when photos aren't
+  // authorised, the user never imported (nothing cached to tag), the sync
+  // failed, or it was aborted (a scan took over and will tag when it ends).
+  let allowTagging = false;
+
   try {
     const { MediaLibrary } = await getBackgroundSyncDeps();
 
@@ -327,6 +378,7 @@ export async function performBackgroundPhotoSync(
     const lastBackgroundSync = await getLastBackgroundSyncTime();
     const now = Date.now();
     if (lastBackgroundSync && now - lastBackgroundSync < BACKGROUND_SYNC_INTERVAL_MS) {
+      allowTagging = true;
       return null;
     }
 
@@ -345,6 +397,7 @@ export async function performBackgroundPhotoSync(
       console.log(`[PhotoSync] Background sync complete: ${newPhotos} new photos`);
     }
 
+    allowTagging = true;
     return { newPhotos };
   } catch (error) {
     // Never throw - but leave a trace the UI can read.
@@ -355,15 +408,10 @@ export async function performBackgroundPhotoSync(
     return null;
   } finally {
     releaseRefreshLock(lock.syncId);
-    // The library is fresh and nothing else is writing to the cache: the ideal
-    // moment to tag. Fire-and-forget AFTER the lock is released, since the pass
-    // gates itself on no sync being in progress. Never awaited - the sync's
-    // caller must not wait on opportunistic work.
-    //
-    // Dynamic import breaks the cycle: photoTaggingService imports
-    // isBackgroundSyncInProgress from this module.
-    void import('./photoTaggingService')
-      .then((module) => module.maybeRunTaggingPass())
-      .catch(() => {});
+    // The library is fresh and nothing else is writing to the cache: a good
+    // moment to tag. Scheduled AFTER the lock is released (the pass gates
+    // itself on no sync being in progress) and deferred past the foreground
+    // burst. Never awaited - the sync's caller must not wait on it.
+    if (allowTagging) scheduleDeferredTaggingPass();
   }
 }

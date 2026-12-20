@@ -22,7 +22,7 @@
  * @see https://www.w3.org/WAI/WCAG21/Understanding/animation-from-interactions
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Animated, ViewStyle } from 'react-native';
 import { useReducedMotion } from './useReducedMotion';
 
@@ -57,8 +57,6 @@ export interface UseScreenEntranceResult {
   startAnimation: () => void;
   /** Reset to initial state (call before startAnimation for re-entry) */
   resetAnimation: () => void;
-  /** Whether all animations have completed */
-  isComplete: boolean;
 }
 
 export function useScreenEntrance(options: UseScreenEntranceOptions): UseScreenEntranceResult {
@@ -70,7 +68,9 @@ export function useScreenEntrance(options: UseScreenEntranceOptions): UseScreenE
   } = options;
 
   const reduceMotion = useReducedMotion();
-  const [isComplete, setIsComplete] = useState(reduceMotion);
+  // No completion state on purpose: a `setIsComplete(true)` here re-rendered
+  // every onboarding screen ~550ms after mount (often mid-transition) and no
+  // screen read it. Animated values drive the visuals without React renders.
   const isMountedRef = useRef(true);
 
   // Clamp element count for safety
@@ -93,13 +93,11 @@ export function useScreenEntrance(options: UseScreenEntranceOptions): UseScreenE
     // If reduce motion is enabled, set all values to final state immediately
     if (reduceMotion) {
       animationValues.forEach((v) => v.setValue(1));
-      setIsComplete(true);
       return;
     }
 
     // Reset all values to initial state
     animationValues.forEach((v) => v.setValue(0));
-    setIsComplete(false);
 
     // Create the staggered animation sequence
     const animations = animationValues.map((animValue, index) => {
@@ -124,11 +122,7 @@ export function useScreenEntrance(options: UseScreenEntranceOptions): UseScreenE
     });
 
     // Stagger the animations for the choreographed effect
-    Animated.stagger(staggerDelay, animations).start(({ finished }) => {
-      if (finished && isMountedRef.current) {
-        setIsComplete(true);
-      }
-    });
+    Animated.stagger(staggerDelay, animations).start();
   }, [animationValues, count, staggerDelay, reduceMotion]);
 
   // Reset animation values to initial state
@@ -137,7 +131,6 @@ export function useScreenEntrance(options: UseScreenEntranceOptions): UseScreenE
       v.stopAnimation();
       v.setValue(reduceMotion ? 1 : 0);
     });
-    setIsComplete(reduceMotion);
   }, [animationValues, reduceMotion]);
 
   // Auto-start on mount if enabled
@@ -202,6 +195,5 @@ export function useScreenEntrance(options: UseScreenEntranceOptions): UseScreenE
     getButtonStyle,
     startAnimation,
     resetAnimation,
-    isComplete,
   };
 }

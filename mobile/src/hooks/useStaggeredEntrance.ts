@@ -18,10 +18,11 @@
  * ))
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Animated, ViewStyle } from 'react-native';
 import { STAGGER_DELAY_DEFAULT, STAGGER_MAX_DURATION } from '../navigation/transitionConfig';
 import { useReducedMotion } from './useReducedMotion';
+import { useStableCallback } from './useStableCallback';
 
 export interface UseStaggeredEntranceOptions {
   /** Number of items to animate */
@@ -38,6 +39,11 @@ export interface UseStaggeredEntranceOptions {
   springTension?: number;
   /** Vertical slide distance in pixels. Default: 20 */
   slideDistance?: number;
+  /**
+   * Called once per run when the first item finishes animating in. A callback
+   * rather than state so the host screen is not re-rendered mid-entrance.
+   */
+  onFirstComplete?: () => void;
 }
 
 export interface UseStaggeredEntranceResult {
@@ -49,10 +55,6 @@ export interface UseStaggeredEntranceResult {
   startAnimation: () => void;
   /** Reset all animation values to initial state (0) */
   resetAnimation: () => void;
-  /** Whether animation has completed */
-  isComplete: boolean;
-  /** Whether the first item has completed animating */
-  isFirstComplete: boolean;
 }
 
 /**
@@ -84,14 +86,15 @@ export function useStaggeredEntrance(
     springFriction = 6,
     springTension = 40,
     slideDistance = 20,
+    onFirstComplete,
   } = options;
 
   // Check for reduced motion preference (WCAG 2.1 Level AA)
   const reduceMotion = useReducedMotion();
 
-  // Track completion state
-  const [isComplete, setIsComplete] = useState(false);
-  const [isFirstComplete, setIsFirstComplete] = useState(false);
+  // Completion is reported via callback, not state: the old isComplete /
+  // isFirstComplete states cost two host re-renders per entrance (one unused).
+  const notifyFirstComplete = useStableCallback(() => onFirstComplete?.());
   const runIdRef = useRef(0);
   const timeoutIdsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
@@ -159,24 +162,16 @@ export function useStaggeredEntrance(
     // New run id to ignore stale callbacks
     runIdRef.current += 1;
     const currentRunId = runIdRef.current;
-    setIsComplete(false);
-    setIsFirstComplete(false);
 
     // Skip animation if reduce motion is enabled - just set all values to 1
     if (reduceMotion) {
       animationValues.forEach((animValue) => animValue.setValue(1));
-      setIsFirstComplete(true);
-      setIsComplete(true);
+      notifyFirstComplete();
       return;
     }
 
-    // Track completion
-    let completedCount = 0;
-    const totalItems = animationValues.length;
-
-    if (totalItems === 0) {
-      setIsFirstComplete(true);
-      setIsComplete(true);
+    if (animationValues.length === 0) {
+      notifyFirstComplete();
       return;
     }
 
@@ -192,11 +187,7 @@ export function useStaggeredEntrance(
         }).start(() => {
           if (runIdRef.current !== currentRunId) return;
           if (index === 0) {
-            setIsFirstComplete(true);
-          }
-          completedCount++;
-          if (completedCount === totalItems) {
-            setIsComplete(true);
+            notifyFirstComplete();
           }
         });
       };
@@ -212,7 +203,15 @@ export function useStaggeredEntrance(
         timeoutIdsRef.current.add(timeoutId);
       }
     });
-  }, [animationValues, staggerDelay, maxDuration, springFriction, springTension, reduceMotion]);
+  }, [
+    animationValues,
+    staggerDelay,
+    maxDuration,
+    springFriction,
+    springTension,
+    reduceMotion,
+    notifyFirstComplete,
+  ]);
 
   // Reset all animations to initial state
   const resetAnimation = useCallback(() => {
@@ -227,9 +226,6 @@ export function useStaggeredEntrance(
       animValue.stopAnimation();
       animValue.setValue(reduceMotion ? 1 : 0);
     });
-
-    setIsFirstComplete(false);
-    setIsComplete(false);
   }, [animationValues, reduceMotion]);
 
   // Auto-start animation on mount if enabled (unless reduce motion is enabled)
@@ -264,8 +260,6 @@ export function useStaggeredEntrance(
     getAnimationValue,
     startAnimation,
     resetAnimation,
-    isComplete,
-    isFirstComplete,
   };
 }
 

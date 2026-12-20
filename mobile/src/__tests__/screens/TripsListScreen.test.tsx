@@ -15,6 +15,7 @@ import type { TripsStackScreenProps } from '@navigation/types';
 import * as useTripsModule from '@hooks/useTrips';
 import * as useCountriesModule from '@hooks/useCountries';
 import * as useUserCountriesModule from '@hooks/useUserCountries';
+import * as usePhotoTripsModule from '@hooks/usePhotoTrips';
 
 // Create mock navigation and route
 const mockNavigation =
@@ -278,6 +279,24 @@ describe('TripsListScreen', () => {
 
       fireEvent.press(screen.getByTestId('empty-add-trip-button'));
       expect(mockNavigation.navigate).toHaveBeenCalledWith('TripForm', {});
+    });
+  });
+
+  describe('photo trips callout', () => {
+    it('reads the lightweight summary, not every photo trip segment', () => {
+      mockHooksWithData({ trips: [] });
+      const fullHook = jest.spyOn(usePhotoTripsModule, 'usePhotoTrips');
+      jest.spyOn(usePhotoTripsModule, 'usePhotoTripsSummary').mockReturnValue({
+        tripCount: 7,
+        previewUris: [],
+        hasInitialImport: true,
+        isLoading: false,
+      });
+
+      render(<TripsListScreen navigation={mockNavigation} route={mockRoute} />);
+
+      expect(screen.getByText('7 Trips Found in Photos')).toBeTruthy();
+      expect(fullHook).not.toHaveBeenCalled();
     });
   });
 });

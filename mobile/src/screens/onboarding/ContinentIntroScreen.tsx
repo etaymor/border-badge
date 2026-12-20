@@ -69,20 +69,41 @@ export function ContinentIntroScreen({ navigation, route }: Props) {
     Analytics.viewOnboardingContinent(region);
   }, [region]);
 
-  // Release video source on blur to free native memory, restore on focus
+  // Release video source on blur to free native memory, restore on focus.
+  // useVideoPlayer already loaded playerSource, so the initial focus (fired at
+  // the start of the push) only plays. A reload is needed only after blur
+  // released the decoder, and it uses replaceAsync: on iOS the sync replace()
+  // loads the asset on the UI thread and stalls the transition animation.
+  const isReleasedRef = useRef(false);
   useEffect(() => {
     const unsubscribeFocus = navigation.addListener('focus', () => {
       Keyboard.dismiss();
-      if (hasVideoSource) {
-        try {
-          player.replace(playerSource);
+      if (!hasVideoSource) return;
+      try {
+        if (!isReleasedRef.current) {
           player.play();
-        } catch {
-          // Native player may be released
+          return;
         }
+        isReleasedRef.current = false;
+        player
+          .replaceAsync(playerSource)
+          .then(() => {
+            // Blurred again while loading: release instead of playing.
+            if (isReleasedRef.current) {
+              player.replace(null);
+            } else {
+              player.play();
+            }
+          })
+          .catch(() => {
+            // Native player may be released
+          });
+      } catch {
+        // Native player may be released
       }
     });
     const unsubscribeBlur = navigation.addListener('blur', () => {
+      isReleasedRef.current = true;
       try {
         player.replace(null);
       } catch {

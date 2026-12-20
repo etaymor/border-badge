@@ -48,8 +48,16 @@ export function CountryDetailScreen({ navigation, route }: Props) {
   const { countryId, countryName, countryCode } = route.params;
   const insets = useSafeAreaInsets();
 
-  // Animation Values
-  const scrollY = useRef(new Animated.Value(0)).current;
+  // Animation Values. Created once via a lazy useState initializer (not
+  // `useRef(...).current`, which reads a ref during render and makes the React
+  // Compiler bail on this file) so every derived interpolation and the native
+  // scroll listener below keep a stable identity across re-renders.
+  const [scrollY] = useState(() => new Animated.Value(0));
+
+  // Only a user-initiated pull-to-refresh drives the RefreshControl. Binding it
+  // to the initial load mounted it `refreshing`, which on iOS offsets the scroll
+  // view and so zooms the scrollY-driven hero mid-push.
+  const [isUserRefreshing, setIsUserRefreshing] = useState(false);
 
   // Share overlay state
   const [showShareOverlay, setShowShareOverlay] = useState(false);
@@ -75,7 +83,12 @@ export function CountryDetailScreen({ navigation, route }: Props) {
   const removeUserCountry = useRemoveUserCountry();
 
   // Photo import state
-  const { hasPhotos, tripCount, hasInitialImport } = useCountryPhotoInfo(code);
+  const {
+    hasPhotos,
+    tripCount,
+    hasInitialImport,
+    isLoaded: photoInfoLoaded,
+  } = useCountryPhotoInfo(code);
 
   const flagEmoji = getFlagEmoji(code);
   const countryImage = getCountryImage(code);
@@ -129,11 +142,14 @@ export function CountryDetailScreen({ navigation, route }: Props) {
   // Show photo button only when:
   // 1. Country is visited AND
   // 2. Either no import has happened yet OR this country has photos
+  // 3. Photo info has loaded (otherwise the pre-load defaults would briefly show
+  //    "Find via Photos" and the two-button CTA layout, then flip)
   const showPhotoButton = useMemo(() => {
     if (!isVisited) return false;
+    if (!photoInfoLoaded) return false;
     if (!hasInitialImport) return true; // First time - show to enable initial scan
     return hasPhotos; // After import, only show if photos exist for this country
-  }, [isVisited, hasInitialImport, hasPhotos]);
+  }, [isVisited, photoInfoLoaded, hasInitialImport, hasPhotos]);
 
   const handleTripPress = useCallback(
     (tripId: string) => {
@@ -320,12 +336,23 @@ export function CountryDetailScreen({ navigation, route }: Props) {
     }
   }, [handleOpenShare, handleRemoveVisited]);
 
-  // Animations
-  const imageScale = scrollY.interpolate({
-    inputRange: [-HERO_HEIGHT, 0],
-    outputRange: [2, 1],
-    extrapolateRight: 'clamp',
-  });
+  // Promise chain rather than try/finally: the React Compiler can't lower a
+  // try without a catch and would bail on the whole component.
+  const handleRefresh = useCallback(() => {
+    setIsUserRefreshing(true);
+    return refetch().finally(() => setIsUserRefreshing(false));
+  }, [refetch]);
+
+  // Animations (memoized on the stable scrollY so identities never change)
+  const imageScale = useMemo(
+    () =>
+      scrollY.interpolate({
+        inputRange: [-HERO_HEIGHT, 0],
+        outputRange: [2, 1],
+        extrapolateRight: 'clamp',
+      }),
+    [scrollY]
+  );
 
   // Memoized so its identity is stable: the hero-header useMemo below reads it
   // (as controlsTranslateY) and must be able to list it as a dependency without
@@ -340,17 +367,35 @@ export function CountryDetailScreen({ navigation, route }: Props) {
     [scrollY]
   );
 
-  const titleScale = scrollY.interpolate({
-    inputRange: [0, HEADER_SCROLL_DISTANCE / 2, HEADER_SCROLL_DISTANCE],
-    outputRange: [1, 0.9, 0.8],
-    extrapolate: 'clamp',
-  });
+  const titleScale = useMemo(
+    () =>
+      scrollY.interpolate({
+        inputRange: [0, HEADER_SCROLL_DISTANCE / 2, HEADER_SCROLL_DISTANCE],
+        outputRange: [1, 0.9, 0.8],
+        extrapolate: 'clamp',
+      }),
+    [scrollY]
+  );
 
-  const titleOpacity = scrollY.interpolate({
-    inputRange: [0, HEADER_SCROLL_DISTANCE * 0.6, HEADER_SCROLL_DISTANCE],
-    outputRange: [1, 0.5, 0],
-    extrapolate: 'clamp',
-  });
+  const titleOpacity = useMemo(
+    () =>
+      scrollY.interpolate({
+        inputRange: [0, HEADER_SCROLL_DISTANCE * 0.6, HEADER_SCROLL_DISTANCE],
+        outputRange: [1, 0.5, 0],
+        extrapolate: 'clamp',
+      }),
+    [scrollY]
+  );
+
+  // Stable native scroll handler: a fresh Animated.event per render detaches and
+  // reattaches the native listener on every mount-time re-render.
+  const handleScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: true,
+      }),
+    [scrollY]
+  );
 
   // Hero Controls Parallax (matches image movement)
   const controlsTranslateY = imageTranslateY;
@@ -508,12 +553,10 @@ export function CountryDetailScreen({ navigation, route }: Props) {
         ListHeaderComponent={ListHeader}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-          useNativeDriver: true,
-        })}
+        onScroll={handleScroll}
         scrollEventThrottle={16}
-        refreshing={loadingTrips}
-        onRefresh={refetch}
+        refreshing={isUserRefreshing}
+        onRefresh={handleRefresh}
       />
 
       {/* Sticky Header (Back Button & Share) */}

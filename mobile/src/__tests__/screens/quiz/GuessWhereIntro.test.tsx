@@ -5,7 +5,7 @@
  * - full-bleed looping muted background video built from `introVideo`,
  *   configured like the onboarding video screens (loop + muted + mixWithOthers)
  * - the loop pauses while the demo's answered state is showing and resumes
- *   when the demo collapses; blur releases the decoder, focus restores it
+ *   when the demo collapses; blur releases the decoder, focus restores it async
  * - Reduce Motion renders the static poster and never creates a player
  * - fixed copy: headline, support line, primary CTA -> replace('QuizCreation')
  * - the one-tap demo: revealed in place by "See how it works", four shuffled
@@ -13,7 +13,7 @@
  *   (1/1 right, 0/1 wrong) naming the answer — the stamp plate is retired
  */
 
-import { within } from '@testing-library/react-native';
+import { act, within } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
 
 import { fireEvent, render, screen } from '../../utils/testUtils';
@@ -110,11 +110,12 @@ describe('GuessWhereIntroScreen', () => {
       expect(screen.queryByTestId('guess-where-demo')).toBeNull();
     });
 
-    it('releases the decoder with replace(null) on blur and restores on focus', () => {
+    it('releases the decoder with replace(null) on blur and restores async on focus', async () => {
       const { navigation, emitFocus, emitBlur } = createFocusCapturingNavigation();
       renderScreen(navigation);
 
-      const player = useVideoPlayer.mock.results[0].value;
+      const player = useVideoPlayer.mock.results[useVideoPlayer.mock.results.length - 1].value;
+      player.replaceAsync = jest.fn(() => Promise.resolve());
       player.replace.mockClear();
 
       emitBlur();
@@ -124,9 +125,12 @@ describe('GuessWhereIntroScreen', () => {
       player.replace.mockClear();
       player.play.mockClear();
 
-      emitFocus();
-      expect(player.replace).toHaveBeenCalledTimes(1);
-      expect(player.replace).toHaveBeenCalledWith(introVideo);
+      await act(async () => {
+        emitFocus();
+      });
+      // Restored off the UI thread (replaceAsync), never via the sync replace.
+      expect(player.replace).not.toHaveBeenCalled();
+      expect(player.replaceAsync).toHaveBeenCalledWith(introVideo);
       expect(player.play).toHaveBeenCalled();
     });
 

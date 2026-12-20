@@ -28,6 +28,7 @@ so spend is bounded server-side twice:
   "ineligible".
 """
 
+import asyncio
 import logging
 import re
 import secrets
@@ -773,9 +774,8 @@ async def create_quiz_upload_urls(
 
     client = get_http_client()
     headers = {**admin_headers(settings), "Content-Type": "application/json"}
-    uploads: list[QuizUploadTarget] = []
-    for _ in range(data.count):
-        path = f"quiz/{quiz_id}/{uuid_mod.uuid4().hex}.jpg"
+
+    async def mint(path: str) -> QuizUploadTarget:
         response = await client.post(
             f"{settings.supabase_url}/storage/v1/object/upload/sign/media/{path}",
             headers=headers,
@@ -793,13 +793,16 @@ async def create_quiz_upload_urls(
             )
         if not signed.startswith("/"):
             signed = f"/{signed}"
-        uploads.append(
-            QuizUploadTarget(
-                storage_path=path,
-                upload_url=f"{settings.supabase_url}/storage/v1{signed}",
-                cache_control=QUIZ_UPLOAD_CACHE_CONTROL_SECONDS,
-            )
+        return QuizUploadTarget(
+            storage_path=path,
+            upload_url=f"{settings.supabase_url}/storage/v1{signed}",
+            cache_control=QUIZ_UPLOAD_CACHE_CONTROL_SECONDS,
         )
+
+    # Each mint is an independent Storage round trip, so a 10-photo quiz
+    # waits one RTT instead of ten. Any failed mint still fails the request.
+    paths = [f"quiz/{quiz_id}/{uuid_mod.uuid4().hex}.jpg" for _ in range(data.count)]
+    uploads = list(await asyncio.gather(*(mint(path) for path in paths)))
     return QuizUploadUrlResponse(uploads=uploads)
 
 

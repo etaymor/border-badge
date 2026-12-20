@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image as ExpoImage } from 'expo-image';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   ScrollView,
@@ -93,9 +93,6 @@ export function ProgressSummaryScreen({ navigation }: Props) {
       .size;
     Analytics.viewOnboardingProgress(countriesCount);
   }, [selectedCountries, homeCountry]);
-
-  // Stamp animations ref (content-specific animation - staggered pop with haptics)
-  const stampAnimations = useRef<Animated.Value[]>([]);
 
   // Share overlay state
   const [showShareOverlay, setShowShareOverlay] = useState(false);
@@ -192,20 +189,22 @@ export function ProgressSummaryScreen({ navigation }: Props) {
     return lastPos.y + lastPos.size + 16;
   }, [stampPositions]);
 
-  // Initialize stamp animations when stamp count changes
-  useEffect(() => {
-    stampAnimations.current = [];
-    for (let i = 0; i < visibleStamps.length; i++) {
-      // Stamps beyond the cap start fully visible (no animation needed)
-      const initialValue = reduceMotion || i >= ANIMATED_STAMP_CAP ? 1 : 0;
-      stampAnimations.current.push(new Animated.Value(initialValue));
-    }
-  }, [visibleStamps.length, reduceMotion]);
+  // Per-stamp entrance values (staggered pop with haptics). Created during
+  // render via useMemo so the FIRST frame already binds to them: animated
+  // stamps start hidden and stay hidden until their pop, instead of drawing
+  // visible from a placeholder and vanishing on the next re-render. Stamps
+  // beyond the cap get no value and render statically visible.
+  const animatedStampCount = Math.min(visibleStamps.length, ANIMATED_STAMP_CAP);
+  const stampAnimations = useMemo(
+    () =>
+      Array.from({ length: animatedStampCount }, () => new Animated.Value(reduceMotion ? 1 : 0)),
+    [animatedStampCount, reduceMotion]
+  );
 
   // Run stamp animations with cleanup (content-specific - staggered pop with haptics)
   useEffect(() => {
     if (reduceMotion) {
-      stampAnimations.current.forEach((anim) => anim.setValue(1));
+      stampAnimations.forEach((anim) => anim.setValue(1));
       return;
     }
 
@@ -213,14 +212,14 @@ export function ProgressSummaryScreen({ navigation }: Props) {
 
     const stampDelay = 500;
     const staggerDelay = 80;
-    const animateCount = Math.min(visibleStamps.length, ANIMATED_STAMP_CAP);
+    const animateCount = stampAnimations.length;
 
     // Only animate the first ANIMATED_STAMP_CAP stamps individually
     for (let index = 0; index < animateCount; index++) {
       const timeoutId = setTimeout(
         () => {
-          if (stampAnimations.current[index]) {
-            Animated.spring(stampAnimations.current[index], {
+          if (stampAnimations[index]) {
+            Animated.spring(stampAnimations[index], {
               toValue: 1,
               friction: 8,
               tension: 100,
@@ -260,7 +259,7 @@ export function ProgressSummaryScreen({ navigation }: Props) {
     return () => {
       timeoutIds.forEach(clearTimeout);
     };
-  }, [visibleStamps, reduceMotion]);
+  }, [visibleStamps.length, stampAnimations, reduceMotion]);
 
   const handleContinue = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -310,7 +309,7 @@ export function ProgressSummaryScreen({ navigation }: Props) {
                   {visibleStamps.map((code, index) => {
                     const stampImage = getStampImage(code);
                     const pos = stampPositions[index];
-                    const animValue = stampAnimations.current[index] || new Animated.Value(1);
+                    const animValue = stampAnimations[index];
 
                     if (!stampImage || !pos) return null;
 
@@ -324,16 +323,18 @@ export function ProgressSummaryScreen({ navigation }: Props) {
                             top: pos.y,
                             width: pos.size,
                             height: pos.size,
-                            transform: [
-                              { rotate: `${pos.rotation}deg` },
-                              {
-                                scale: animValue.interpolate({
-                                  inputRange: [0, 1],
-                                  outputRange: [0.5, 1],
-                                }),
-                              },
-                            ],
-                            opacity: animValue,
+                            transform: animValue
+                              ? [
+                                  { rotate: `${pos.rotation}deg` },
+                                  {
+                                    scale: animValue.interpolate({
+                                      inputRange: [0, 1],
+                                      outputRange: [0.5, 1],
+                                    }),
+                                  },
+                                ]
+                              : [{ rotate: `${pos.rotation}deg` }],
+                            opacity: animValue ?? 1,
                           },
                         ]}
                       >

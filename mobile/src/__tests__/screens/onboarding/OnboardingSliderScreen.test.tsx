@@ -21,6 +21,7 @@ import { createMockNavigation } from '../../utils/mockFactories';
 
 type BeatProps = { isActive: boolean; canPlay: boolean; reduceMotion: boolean };
 const mockBeatProps: Record<string, BeatProps> = {};
+const mockBeatRenders: Record<string, number> = {};
 
 function mockBeat(key: string) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories may only use require
@@ -29,6 +30,7 @@ function mockBeat(key: string) {
     __esModule: true,
     default: (props: BeatProps) => {
       mockBeatProps[key] = props;
+      mockBeatRenders[key] = (mockBeatRenders[key] ?? 0) + 1;
       return <View testID={`stub-beat-${key}`} />;
     },
   };
@@ -110,6 +112,7 @@ describe('OnboardingSliderScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     for (const key of Object.keys(mockBeatProps)) delete mockBeatProps[key];
+    for (const key of Object.keys(mockBeatRenders)) delete mockBeatRenders[key];
     mockIsFocused = true;
     mockReduceMotion = false;
     __resetSplashGateForTests();
@@ -131,6 +134,35 @@ describe('OnboardingSliderScreen', () => {
     expect(mountedBeats().sort()).toEqual(['share', 'trips']);
     settleOn(2);
     expect(mountedBeats().sort()).toEqual(['guess_where', 'passport', 'share']);
+  });
+
+  it('a single swipe mounts no beat mid-drag (the far neighbour mounts on settle)', () => {
+    renderScreen();
+    // Past halfway: the nearest page flips to 1, but the finger is still down.
+    scrollTo(0.6);
+    expect(mountedBeats().sort()).toEqual(['share', 'trips']);
+    settleOn(1);
+    expect(mountedBeats().sort()).toEqual(['passport', 'share', 'trips']);
+  });
+
+  it('crossing the halfway point mid-swipe re-renders no beat', () => {
+    renderScreen();
+    const before = { ...mockBeatRenders };
+    scrollTo(0.6);
+    expect(mockBeatRenders).toEqual(before);
+  });
+
+  it('intro beat images keep decoded bundled assets in memory (no cachePolicy="none")', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- node built-ins in a source-scan test
+    const fs = require('fs') as typeof import('fs');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- node built-ins in a source-scan test
+    const path = require('path') as typeof import('path');
+    const dir = path.join(__dirname, '../../../components/onboarding/introBeats');
+    const offenders = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.tsx'))
+      .filter((f) => fs.readFileSync(path.join(dir, f), 'utf8').includes('cachePolicy="none"'));
+    expect(offenders).toEqual([]);
   });
 
   it('holds every beat while the splash is still up', () => {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Animated } from 'react-native';
 import type { AnimatedCardWrapperProps } from '../../screens/passport/passportTypes';
 
@@ -7,30 +7,29 @@ import type { AnimatedCardWrapperProps } from '../../screens/passport/passportTy
  * Uses a lightweight slide/scale without swapping view types to avoid jitter.
  */
 export function AnimatedCardWrapper({ children, animValue, style }: AnimatedCardWrapperProps) {
-  return (
-    <Animated.View
-      style={[
-        style,
+  // Build the interpolation nodes once per Animated.Value, not on every render:
+  // each interpolate() allocates a node that must be attached (and serialized to
+  // the native driver) again.
+  const animatedStyle = useMemo(
+    () => ({
+      opacity: animValue,
+      transform: [
         {
-          opacity: animValue,
-          transform: [
-            {
-              translateY: animValue.interpolate({
-                inputRange: [0, 1],
-                outputRange: [20, 0],
-              }),
-            },
-            {
-              scale: animValue.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.9, 1],
-              }),
-            },
-          ],
+          translateY: animValue.interpolate({
+            inputRange: [0, 1],
+            outputRange: [20, 0],
+          }),
         },
-      ]}
-    >
-      {children}
-    </Animated.View>
+        {
+          scale: animValue.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0.9, 1],
+          }),
+        },
+      ],
+    }),
+    [animValue]
   );
+
+  return <Animated.View style={[style, animatedStyle]}>{children}</Animated.View>;
 }

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -26,6 +27,7 @@ import {
   useUpdateEntry,
   useDeleteEntry,
   useEntry,
+  entriesQueryOptions,
   CreateEntryInput,
   PlaceInput,
 } from '@hooks/useEntries';
@@ -41,7 +43,6 @@ import { colors } from '@constants/colors';
 import { fonts } from '@constants/typography';
 import { useNearbyPhotos } from '@hooks/useNearbyPhotos';
 import { usePremiumGate } from '@hooks/usePremiumGate';
-import { useEntries } from '@hooks/useEntries';
 import { MAX_PHOTOS_PER_ENTRY } from '@services/mediaUpload';
 import { fetchOpenGraphTitle } from '@utils/openGraph';
 import type { CachedPhoto } from '@services/photoImport/types';
@@ -87,14 +88,30 @@ export function EntryFormScreen({ route, navigation }: Props) {
   const { data: existingEntry, isLoading: isLoadingEntry } = useEntry(entryId ?? '');
   // Fetch trip to get country code for scoping place search
   const { data: trip } = useTrip(tripId);
-  // Fetch entries to check count for free tier limit
-  const { data: tripEntries } = useEntries(tripId);
+  // The free-tier entries-per-trip count is resolved lazily at submit (see
+  // getTripEntryCount) rather than by subscribing to the trip's full entry list
+  // here, which fired a non-paginated fetch during the push for every user.
+  const queryClient = useQueryClient();
   const createEntry = useCreateEntry();
   const updateEntry = useUpdateEntry();
   const deleteEntry = useDeleteEntry();
 
   // Premium gating for entry limits
-  const { showPaywallIfNeeded } = usePremiumGate();
+  const { isPremium, showPaywallIfNeeded } = usePremiumGate();
+
+  // Current entry count for the free-tier gate. Cache-first (fetchQuery honours
+  // the entries staleTime, and create/delete invalidate the key), so this is a
+  // network round trip only when the cache is cold or stale. Fails open to 0,
+  // matching the previous behaviour when the list had not loaded.
+  const getTripEntryCount = useCallback(async (): Promise<number> => {
+    try {
+      const entries = await queryClient.fetchQuery(entriesQueryOptions(tripId));
+      return entries.length;
+    } catch (error) {
+      logger.warn('[EntryForm] Could not load entry count for free-tier gate', error);
+      return 0;
+    }
+  }, [queryClient, tripId]);
 
   // Form state
   const [entryType, setEntryType] = useState<EntryType | null>(initialEntryType ?? null);
@@ -339,15 +356,18 @@ export function EntryFormScreen({ route, navigation }: Props) {
   const handleSubmit = useCallback(async () => {
     if (!validateForm() || !entryType) return;
 
-    // For new entries, check if user can add more (free tier limit)
+    setIsSubmitting(true);
+
+    // For new entries, check if user can add more (free tier limit). Premium
+    // users are always allowed, so they never pay for the count lookup.
     if (!isEditing) {
-      const entryCount = tripEntries?.length ?? 0;
+      const entryCount = isPremium ? 0 : await getTripEntryCount();
       if (!showPaywallIfNeeded('entries', entryCount)) {
+        setIsSubmitting(false);
         return; // Paywall was shown, don't proceed
       }
     }
 
-    setIsSubmitting(true);
     try {
       const place: PlaceInput | undefined = selectedPlace
         ? {
@@ -413,7 +433,8 @@ export function EntryFormScreen({ route, navigation }: Props) {
     createEntry,
     updateEntry,
     navigation,
-    tripEntries,
+    isPremium,
+    getTripEntryCount,
     showPaywallIfNeeded,
   ]);
 

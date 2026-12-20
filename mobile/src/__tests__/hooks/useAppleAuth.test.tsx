@@ -604,3 +604,23 @@ describe('useAppleAuth', () => {
     });
   });
 });
+
+describe('useAppleSignIn store subscription', () => {
+  it('does not re-render when the auth session refreshes (per-field action selectors)', () => {
+    let renders = 0;
+    renderHook(
+      () => {
+        renders += 1;
+        return useAppleSignIn();
+      },
+      { wrapper: createWrapper(createTestQueryClient()) }
+    );
+    const before = renders;
+    act(() => {
+      // Hourly TOKEN_REFRESHED lands as a session write; actions never change.
+      useAuthStore.setState({ session: { access_token: 'refreshed' } as never });
+      useAuthStore.setState({ isLoading: false });
+    });
+    expect(renders).toBe(before);
+  });
+});

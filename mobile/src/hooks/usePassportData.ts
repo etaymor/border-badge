@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Analytics } from '@services/analytics';
 import { CONTINENT_TOTALS, getCountryRarity } from '@constants/countryRarity';
 import { ALL_REGIONS, RECOGNITION_GROUPS } from '@constants/regions';
@@ -37,6 +37,11 @@ export function usePassportData() {
   const removeUserCountry = useRemoveUserCountry();
 
   const [searchQuery, setSearchQuery] = useState('');
+  // The TextInput is controlled by `searchQuery`, so it updates on every
+  // keystroke. The list derivation below reads the deferred copy instead, so
+  // React can render the keystroke first and re-filter in a lower-priority pass
+  // (an older pass is abandoned when the next keystroke arrives).
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [filters, setFilters] = useState<ExploreFilters>(DEFAULT_FILTERS);
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
 
@@ -119,7 +124,9 @@ export function usePassportData() {
     };
   }, [visitedCountries, wishlistCountries, trips]);
 
-  // Pre-compute searchable country data filtered by tracking preference
+  // Pre-compute searchable country data filtered by tracking preference, sorted
+  // by name ONCE here. Everything downstream only filters (which preserves
+  // order), so neither a search keystroke nor a filter change re-sorts.
   const searchableCountries = useMemo(() => {
     if (!countries) return [];
     return countries
@@ -127,14 +134,15 @@ export function usePassportData() {
       .map((c) => ({
         ...c,
         searchName: c.name.toLowerCase(),
-      }));
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [countries, trackingPreference]);
 
   // Apply explore filters to countries
   const filteredCountries = useMemo(() => {
     if (!searchableCountries.length) return [];
 
-    let filtered = [...searchableCountries];
+    let filtered = searchableCountries;
 
     if (filters.status.length > 0) {
       filtered = filtered.filter((country) => {
@@ -180,20 +188,19 @@ export function usePassportData() {
   const displayItems = useMemo((): CountryDisplayItem[] => {
     if (!visitedCountries.length || !filteredCountries.length) return [];
 
-    const query = searchQuery.toLowerCase().trim();
+    const query = deferredSearchQuery.toLowerCase().trim();
 
+    // filteredCountries is already in name order
     return filteredCountries
-      .filter((c) => visitedCodes.has(c.code))
-      .filter((c) => !query || c.searchName.includes(query))
+      .filter((c) => visitedCodes.has(c.code) && (!query || c.searchName.includes(query)))
       .map((c) => ({
         code: c.code,
         name: c.name,
         region: c.region,
         status: 'visited' as const,
         hasTrips: countriesWithTrips.has(c.code),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [visitedCountries, filteredCountries, searchQuery, countriesWithTrips, visitedCodes]);
+      }));
+  }, [visitedCountries, filteredCountries, deferredSearchQuery, countriesWithTrips, visitedCodes]);
 
   // Compute all stats
   const stats: PassportStats = useMemo(() => {
@@ -332,33 +339,32 @@ export function usePassportData() {
   const unvisitedCountries = useMemo((): UnvisitedCountry[] => {
     if (!filteredCountries.length) return [];
 
-    const query = searchQuery.toLowerCase().trim();
+    const query = deferredSearchQuery.toLowerCase().trim();
 
+    // filteredCountries is already in name order
     return filteredCountries
-      .filter((c) => !visitedCodes.has(c.code))
-      .filter((c) => !query || c.searchName.includes(query))
+      .filter((c) => !visitedCodes.has(c.code) && (!query || c.searchName.includes(query)))
       .map((c) => ({
         code: c.code,
         name: c.name,
         region: c.region,
         isWishlisted: wishlistCodes.has(c.code),
         hasTrips: countriesWithTrips.has(c.code),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [filteredCountries, visitedCodes, wishlistCodes, countriesWithTrips, searchQuery]);
+      }));
+  }, [filteredCountries, visitedCodes, wishlistCodes, countriesWithTrips, deferredSearchQuery]);
 
   // Flatten data into single array with section markers
   const flatListData = useMemo((): ListItem[] => {
     const items: ListItem[] = [];
 
-    if (displayItems.length > 0 || !searchQuery) {
+    if (displayItems.length > 0 || !deferredSearchQuery) {
       items.push({ type: 'section-header', title: "Where you've been", key: 'header-visited' });
     }
 
     // Only show empty state when we've confirmed data loaded and user truly has no countries
     // This prevents empty state flash during loading/transition
     if (
-      !searchQuery &&
+      !deferredSearchQuery &&
       displayItems.length === 0 &&
       stats.stampedCount === 0 &&
       userCountries !== undefined
@@ -366,23 +372,26 @@ export function usePassportData() {
       items.push({ type: 'empty-state', key: 'empty-state' });
     }
 
+    // Row keys are positional (section + row index), NOT derived from the row's
+    // country codes. A content-derived key changes for every row after an
+    // insert/delete, so FlatList remounts them and usePassportAnimations replays
+    // their entrance fade — on every add, wishlist toggle and search keystroke.
+    // Positional keys let existing rows re-render in place with new data.
     for (let i = 0; i < displayItems.length; i += 2) {
       const rowItems = displayItems.slice(i, i + 2);
-      const rowKey = rowItems.map((item) => item.code).join('-');
-      items.push({ type: 'stamp-row', data: rowItems, key: `stamps-${rowKey}` });
+      items.push({ type: 'stamp-row', data: rowItems, key: `stamps-row-${i / 2}` });
     }
 
     if (unvisitedCountries.length > 0) {
       items.push({ type: 'section-header', title: 'Explore the World', key: 'header-explore' });
       for (let i = 0; i < unvisitedCountries.length; i += 2) {
         const rowItems = unvisitedCountries.slice(i, i + 2);
-        const rowKey = rowItems.map((item) => item.code).join('-');
-        items.push({ type: 'unvisited-row', data: rowItems, key: `unvisited-${rowKey}` });
+        items.push({ type: 'unvisited-row', data: rowItems, key: `unvisited-row-${i / 2}` });
       }
     }
 
     return items;
-  }, [displayItems, unvisitedCountries, searchQuery, stats.stampedCount, userCountries]);
+  }, [displayItems, unvisitedCountries, deferredSearchQuery, stats.stampedCount, userCountries]);
 
   const activeFilterCount = countActiveFilters(filters);
   const filtersActive = hasActiveFilters(filters);

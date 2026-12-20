@@ -3,7 +3,7 @@
  * Allows users to view, select, and move entries to other trips.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -39,6 +39,51 @@ function EmptyState() {
       </Text>
     </View>
   );
+}
+
+interface SavedPlaceRowProps {
+  entry: EntryWithPlace;
+  isSelected: boolean;
+  isSelectMode: boolean;
+  onPress: (entry: EntryWithPlace) => void;
+  onLongPress: (entry: EntryWithPlace) => void;
+}
+
+/**
+ * Memoized row: takes stable entry-arg callbacks plus its own `isSelected`
+ * boolean, so toggling one entry re-renders only that row (and its EntryCard)
+ * instead of every visible row.
+ */
+const SavedPlaceRow = memo(function SavedPlaceRow({
+  entry,
+  isSelected,
+  isSelectMode,
+  onPress,
+  onLongPress,
+}: SavedPlaceRowProps) {
+  const handlePress = useCallback(() => onPress(entry), [onPress, entry]);
+  const handleLongPress = useCallback(() => onLongPress(entry), [onLongPress, entry]);
+
+  return (
+    <View style={styles.entryItemContainer}>
+      {isSelectMode && (
+        <Pressable style={styles.checkbox} onPress={handlePress} hitSlop={8}>
+          <Ionicons
+            name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+            size={24}
+            color={isSelected ? colors.mossGreen : colors.stormGray}
+          />
+        </Pressable>
+      )}
+      <View style={styles.entryCardWrapper}>
+        <EntryCard entry={entry} onPress={handlePress} onLongPress={handleLongPress} />
+      </View>
+    </View>
+  );
+});
+
+function ItemSeparator() {
+  return <View style={styles.separator} />;
 }
 
 function SavedPlacesScreen({ navigation }: Props) {
@@ -77,14 +122,13 @@ function SavedPlacesScreen({ navigation }: Props) {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // Footer component for loading indicator during pagination
-  const ListFooterComponent = useCallback(() => {
-    if (!isFetchingNextPage) return null;
-    return (
-      <View style={styles.loadingFooter}>
-        <ActivityIndicator size="small" color={colors.sunsetGold} />
-      </View>
-    );
-  }, [isFetchingNextPage]);
+  // Passed as an element (not a component) so toggling isFetchingNextPage
+  // updates the footer in place rather than remounting a new component type.
+  const listFooter = isFetchingNextPage ? (
+    <View style={styles.loadingFooter}>
+      <ActivityIndicator size="small" color={colors.sunsetGold} />
+    </View>
+  ) : null;
 
   // Compute country code to filter trips in the move sheet.
   // For single entry: use that entry's country_code.
@@ -165,29 +209,15 @@ function SavedPlacesScreen({ navigation }: Props) {
   }, []);
 
   const renderItem = useCallback(
-    ({ item }: { item: EntryWithPlace }) => {
-      const isSelected = selectedEntryIds.has(item.id);
-      return (
-        <View style={styles.entryItemContainer}>
-          {isSelectMode && (
-            <Pressable style={styles.checkbox} onPress={() => handleEntryPress(item)} hitSlop={8}>
-              <Ionicons
-                name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
-                size={24}
-                color={isSelected ? colors.mossGreen : colors.stormGray}
-              />
-            </Pressable>
-          )}
-          <View style={styles.entryCardWrapper}>
-            <EntryCard
-              entry={item}
-              onPress={() => handleEntryPress(item)}
-              onLongPress={() => handleEntryLongPress(item)}
-            />
-          </View>
-        </View>
-      );
-    },
+    ({ item }: { item: EntryWithPlace }) => (
+      <SavedPlaceRow
+        entry={item}
+        isSelected={selectedEntryIds.has(item.id)}
+        isSelectMode={isSelectMode}
+        onPress={handleEntryPress}
+        onLongPress={handleEntryLongPress}
+      />
+    ),
     [isSelectMode, selectedEntryIds, handleEntryPress, handleEntryLongPress]
   );
 
@@ -251,8 +281,8 @@ function SavedPlacesScreen({ navigation }: Props) {
               tintColor={colors.sunsetGold}
             />
           }
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          ListFooterComponent={ListFooterComponent}
+          ItemSeparatorComponent={ItemSeparator}
+          ListFooterComponent={listFooter}
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.5}
           testID="saved-places-list"

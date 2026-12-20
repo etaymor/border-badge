@@ -2,13 +2,18 @@
 
 import logging
 from datetime import UTC, date, datetime
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from app.api.utils import get_token_from_request
 from app.core.config import get_settings
-from app.core.media import build_media_url
+from app.core.media import (
+    TRIP_CARD_COVER_WIDTH,
+    build_media_url,
+    resize_stored_url,
+)
 from app.core.notifications import send_trip_tag_notification
 from app.core.security import CurrentUser
 from app.db.session import get_supabase_client
@@ -56,6 +61,42 @@ def format_daterange(start: date | None, end: date | None) -> str | None:
     return f"[-infinity,{end.isoformat()}]"
 
 
+async def fetch_fallback_covers(db: Any, rows: list[dict[str, Any]]) -> dict[str, str]:
+    """Map trip id -> first entry photo URL, for trips without a cover.
+
+    One RPC for the whole batch (DISTINCT ON server-side), so no N+1. The
+    fallback is cosmetic, so a failed lookup degrades to "no cover" rather
+    than failing the request.
+    """
+    trip_ids = [row["id"] for row in rows if not row.get("cover_image_url")]
+    if not trip_ids:
+        return {}
+
+    try:
+        media_rows = await db.rpc("get_first_media_per_trip", {"trip_ids": trip_ids})
+    except Exception:
+        logger.warning("Fallback cover lookup failed", exc_info=True)
+        return {}
+    covers: dict[str, str] = {}
+    for media in media_rows or []:
+        trip_id = media.get("trip_id")
+        file_path = media.get("file_path")
+        if trip_id and file_path:
+            covers[str(trip_id)] = build_media_url(file_path)
+    return covers
+
+
+def display_cover_fields(
+    row: dict[str, Any], fallback_covers: dict[str, str]
+) -> dict[str, str | None]:
+    """The display cover for a trip row and its card-sized version."""
+    display = row.get("cover_image_url") or fallback_covers.get(str(row["id"]))
+    return {
+        "display_cover_url": display,
+        "cover_thumbnail_url": resize_stored_url(display, width=TRIP_CARD_COVER_WIDTH),
+    }
+
+
 @router.get("", response_model=list[Trip])
 async def list_trips(
     request: Request,
@@ -97,41 +138,22 @@ async def list_trips(
             return []  # No matching country, return empty list
     rows = await db.get("trip", params)
 
-    # Collect trip IDs that need fallback cover images
-    trips_needing_cover = [row["id"] for row in rows if not row.get("cover_image_url")]
+    # Second query: one media file per coverless trip (DISTINCT ON server-side)
+    fallback_covers = await fetch_fallback_covers(db, rows)
 
-    # Second query: Fetch exactly one media file per trip using DISTINCT ON
-    fallback_covers: dict[str, str] = {}
-    if trips_needing_cover:
-        media_rows = await db.rpc(
-            "get_first_media_per_trip",
-            {"trip_ids": trips_needing_cover},
-        )
-
-        for media in media_rows or []:
-            trip_id = media.get("trip_id")
-            file_path = media.get("file_path")
-            if trip_id and file_path:
-                fallback_covers[trip_id] = build_media_url(file_path)
-
-    # Build result trips
     result_trips = []
     for row in rows:
-        # Get country code
         country_code = (
             row.get("country", {}).get("code") if row.get("country") else None
         )
-
-        # Determine cover image: use explicit cover, or fallback from second query
-        cover_image_url = row.get("cover_image_url")
-        if not cover_image_url:
-            cover_image_url = fallback_covers.get(row["id"])
+        covers = display_cover_fields(row, fallback_covers)
 
         # Remove joined fields before passing to Pydantic
         trip_dict = {k: v for k, v in row.items() if k != "country"}
-        trip_dict["cover_image_url"] = cover_image_url
+        # Kept substituted for app builds that predate display_cover_url.
+        trip_dict["cover_image_url"] = covers["display_cover_url"]
 
-        result_trips.append(Trip(**trip_dict, country_code=country_code))
+        result_trips.append(Trip(**trip_dict, **covers, country_code=country_code))
 
     return result_trips
 
@@ -280,8 +302,14 @@ async def get_trip(
     if tag_data and isinstance(tag_data, list):
         tags = [TripTag(**tag) for tag in tag_data]
 
+    # Same display cover as the list (so a client can seed from it), while
+    # cover_image_url stays the raw stored value for the edit form.
+    covers = display_cover_fields(row, await fetch_fallback_covers(db, [row]))
+
     trip = Trip(
-        **{k: v for k, v in row.items() if k != "country"}, country_code=country_code
+        **{k: v for k, v in row.items() if k != "country"},
+        **covers,
+        country_code=country_code,
     )
 
     return TripWithTags(**trip.model_dump(), tags=tags)

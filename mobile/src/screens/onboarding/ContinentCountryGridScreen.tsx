@@ -264,24 +264,11 @@ export function ContinentCountryGridScreen({ navigation, route }: Props) {
   const footerOpacity = useRef(new Animated.Value(0)).current;
   const badgeScale = useRef(new Animated.Value(1)).current;
 
-  // Cap staggered animations to above-the-fold items; cards beyond the cap
-  // render at full opacity instantly (getAnimatedStyle returns opacity:1 for out-of-range indices)
-  const STAGGER_ANIMATION_CAP = 8;
-  const animatedItemCount = Math.min(regionCountries.length, STAGGER_ANIMATION_CAP);
-
-  // Staggered entrance animation for country cards (40ms delay for smooth wave)
-  const { getAnimatedStyle, startAnimation, resetAnimation, isFirstComplete } =
-    useStaggeredEntrance({
-      itemCount: animatedItemCount,
-      staggerDelay: 40,
-      autoStart: false, // We'll start manually when region changes
-    });
-
   // Show tooltip after first card animates in (first time any grid is shown during onboarding)
-  useEffect(() => {
+  const handleFirstCardLanded = useCallback(() => {
     // Only show tooltip when screen is focused to prevent showing over other screens
     // after navigation (e.g., when onboarding store resets and countryGridTooltipShown becomes false)
-    if (isFirstComplete && !countryGridTooltipShown && isFocusedRef.current) {
+    if (!countryGridTooltipShown && isFocusedRef.current) {
       // Measure immediately - no delay needed since first card is already visible
       firstCardRef.current?.measureInWindow((x, y, width, height) => {
         if (width > 0 && height > 0) {
@@ -290,7 +277,24 @@ export function ContinentCountryGridScreen({ navigation, route }: Props) {
         }
       });
     }
-  }, [isFirstComplete, countryGridTooltipShown, region]);
+  }, [countryGridTooltipShown]);
+
+  // Stagger only the above-the-fold cards; cards beyond the cap render at full
+  // opacity instantly (getAnimatedStyle returns opacity:1 for out-of-range
+  // indices). The count is a constant, NOT min(countries, cap): a count that
+  // tracks the data recreates the animation values (and startAnimation) when
+  // countries arrive or refetch, which restarted the whole entrance and held
+  // the header + cards at opacity 0 after data had already landed. Unused
+  // values for regions with fewer than 8 countries cost nothing.
+  const STAGGER_ANIMATION_CAP = 8;
+
+  // Staggered entrance animation for country cards (40ms delay for smooth wave)
+  const { getAnimatedStyle, startAnimation, resetAnimation } = useStaggeredEntrance({
+    itemCount: STAGGER_ANIMATION_CAP,
+    staggerDelay: 40,
+    autoStart: false, // Started by the entrance effect once data is present
+    onFirstComplete: handleFirstCardLanded,
+  });
 
   const handleTooltipComplete = useCallback(() => {
     setShowTooltip(false);
@@ -302,8 +306,12 @@ export function ContinentCountryGridScreen({ navigation, route }: Props) {
     Analytics.viewOnboardingCountries(region);
   }, [region]);
 
-  // Staggered entrance animations
+  // Staggered entrance animations. Waits for the countries (cold cache shows
+  // the loading view, whose header is not this one) so it plays exactly once,
+  // with the cards present; with a warm cache that is the first render.
   useEffect(() => {
+    if (isLoading) return;
+
     // Reset search when region changes
     setSearchVisible(false);
     setSearchQuery('');
@@ -331,7 +339,7 @@ export function ContinentCountryGridScreen({ navigation, route }: Props) {
       delay: 500,
       useNativeDriver: true,
     }).start();
-  }, [region, headerOpacity, footerOpacity, startAnimation, resetAnimation]);
+  }, [region, isLoading, headerOpacity, footerOpacity, startAnimation, resetAnimation]);
 
   // Bounce badge when selection count changes
   const prevSelectedCount = useRef(0);

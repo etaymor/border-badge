@@ -71,7 +71,7 @@ export default function ShareSheetMock({ clock, width, height }: ShareSheetMockP
                   source={ATLASI_APP_ICON}
                   style={styles.appIcon}
                   contentFit="cover"
-                  cachePolicy="none"
+                  cachePolicy="memory"
                 />
               ) : null}
             </View>

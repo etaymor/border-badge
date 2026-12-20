@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { memo, type ComponentType } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
@@ -42,8 +42,12 @@ interface IntroBeatPageProps {
  * draws the hero and the cream sheet behind the pager), then the copy sits on
  * the sheet. The visual is clipped to its own page and only trails the finger
  * mid-drag, so a neighbouring beat never shows at rest.
+ *
+ * Memoized: FlatList's CellRenderer is not pure, so every pager re-render (the
+ * nearest page flipping mid-swipe, a settle) re-runs renderItem for all four
+ * pages. With memo, only pages whose props actually changed re-render.
  */
-export default function IntroBeatPage({
+function IntroBeatPage({
   beat,
   index,
   pageWidth,
@@ -152,3 +156,5 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 });
+
+export default memo(IntroBeatPage);

@@ -88,16 +88,37 @@ function IntroVideoBackground({
   }, [paused]);
 
   // Release the decoder on blur, restore on focus (mirrors ContinentIntroScreen).
+  // The initial focus only plays (useVideoPlayer already loaded the source);
+  // a released source is restored with replaceAsync, since the sync replace()
+  // loads the asset on the iOS UI thread and stalls the push/pop animation.
+  const isReleasedRef = useRef(false);
   useEffect(() => {
     const unsubscribeFocus = navigation.addListener('focus', () => {
       try {
-        player.replace(introVideo);
-        if (!pausedRef.current) player.play();
+        if (!isReleasedRef.current) {
+          if (!pausedRef.current) player.play();
+          return;
+        }
+        isReleasedRef.current = false;
+        player
+          .replaceAsync(introVideo)
+          .then(() => {
+            // Blurred again while loading: release instead of playing.
+            if (isReleasedRef.current) {
+              player.replace(null);
+            } else if (!pausedRef.current) {
+              player.play();
+            }
+          })
+          .catch(() => {
+            // Native player may be released
+          });
       } catch {
         // Native player may be released
       }
     });
     const unsubscribeBlur = navigation.addListener('blur', () => {
+      isReleasedRef.current = true;
       try {
         player.replace(null);
       } catch {

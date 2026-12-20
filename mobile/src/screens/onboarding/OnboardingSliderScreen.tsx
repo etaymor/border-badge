@@ -2,7 +2,7 @@ import { useIsFocused } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated as RNAnimated,
@@ -66,8 +66,8 @@ type Props = OnboardingStackScreenProps<'OnboardingSlider'>;
  * two or more away render no visual at all. No timers, no per-frame setState.
  *
  * Page tracking: `nearestIndex` follows the scroll position (set from the UI
- * thread only when the rounded page changes) and drives mounting and the CTA
- * action. `activeIndex` is the settled page and drives playback and analytics;
+ * thread only when the rounded page changes) and drives the CTA action (and
+ * mounts a page dragged in by a double flick). `activeIndex` is the settled page and drives playback and analytics;
  * swipes and animated Continue taps both reach it through `settle`, only once
  * the scroll has landed, so an outgoing beat keeps its final frame while it
  * slides away.
@@ -228,19 +228,32 @@ export function OnboardingSliderScreen({ navigation }: Props) {
     [pageWidth]
   );
 
-  const renderPage: ListRenderItem<IntroBeatCopy> = ({ item, index }) => (
-    <IntroBeatPage
-      beat={item}
-      index={index}
-      pageWidth={pageWidth}
-      heroHeight={heroHeight}
-      textHeight={TEXT_HEIGHT}
-      scrollX={scrollX}
-      isActive={index === activeIndex}
-      canPlay={canPlay}
-      reduceMotion={reduceMotion}
-      showVisual={Math.abs(index - activeIndex) <= 1 || Math.abs(index - nearestIndex) <= 1}
-    />
+  // Mount window: the settled page and its neighbours, plus the page nearest
+  // the scroll position. In a normal swipe the nearest page is already a
+  // neighbour, so nothing mounts mid-drag (the far neighbour mounts on settle,
+  // off-screen). Only a double flick, which drags in a page two away before
+  // anything settles, mounts that page as it becomes nearest.
+  const renderPage: ListRenderItem<IntroBeatCopy> = useCallback(
+    ({ item, index }) => (
+      <IntroBeatPage
+        beat={item}
+        index={index}
+        pageWidth={pageWidth}
+        heroHeight={heroHeight}
+        textHeight={TEXT_HEIGHT}
+        scrollX={scrollX}
+        isActive={index === activeIndex}
+        canPlay={canPlay}
+        reduceMotion={reduceMotion}
+        showVisual={Math.abs(index - activeIndex) <= 1 || index === nearestIndex}
+      />
+    ),
+    [pageWidth, heroHeight, scrollX, activeIndex, canPlay, reduceMotion, nearestIndex]
+  );
+
+  const extraData = useMemo(
+    () => ({ activeIndex, nearestIndex, canPlay, reduceMotion, heroHeight }),
+    [activeIndex, nearestIndex, canPlay, reduceMotion, heroHeight]
   );
 
   return (
@@ -281,7 +294,7 @@ export function OnboardingSliderScreen({ navigation }: Props) {
             scrollEventThrottle={16}
             getItemLayout={getItemLayout}
             initialNumToRender={INTRO_BEATS.length}
-            extraData={{ activeIndex, nearestIndex, canPlay, reduceMotion, heroHeight }}
+            extraData={extraData}
             testID="intro-pager"
           />
         </RNAnimated.View>

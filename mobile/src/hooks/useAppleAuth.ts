@@ -24,8 +24,10 @@ type AppleSignInVariables = AppleSignInParams | void;
  * then authenticates with Supabase using signInWithIdToken.
  */
 export function useAppleSignIn() {
-  const { setSession, setHasCompletedOnboarding, setIsMigrating, setNeedsPostSignupFlow } =
-    useAuthStore();
+  const setSession = useAuthStore((s) => s.setSession);
+  const setHasCompletedOnboarding = useAuthStore((s) => s.setHasCompletedOnboarding);
+  const setIsMigrating = useAuthStore((s) => s.setIsMigrating);
+  const setNeedsPostSignupFlow = useAuthStore((s) => s.setNeedsPostSignupFlow);
 
   return useMutation<
     Awaited<ReturnType<typeof supabase.auth.signInWithIdToken>>['data'],

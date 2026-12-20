@@ -170,3 +170,77 @@ describe('runScanPass country naming', () => {
     ]);
   });
 });
+
+describe('runScanPass progress throttling', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    countriesDb.getAllCountries.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('publishes progress only when the phase or whole percent changes (or time passes), heartbeating otherwise', async () => {
+    // Freeze the clock so only the percent/phase rule can let an emit through.
+    jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const TOTAL = 10_000;
+    importService.extractPhotosWithLocation.mockImplementation(
+      (onProgress: (p: import('@services/photoImport/types').ScanProgress) => void) => {
+        onProgress({ phase: 'counting', current: 0, total: TOTAL, percentage: 0 });
+        // 200 batches of 50 = 10k photos: percent moves every 2 batches.
+        for (let current = 50; current <= TOTAL; current += 50) {
+          onProgress({
+            phase: 'scanning',
+            current,
+            total: TOTAL,
+            percentage: Math.round((current / TOTAL) * 100),
+          });
+        }
+        onProgress({ phase: 'complete', current: TOTAL, total: TOTAL, percentage: 100 });
+        return Promise.resolve([]);
+      }
+    );
+
+    const progressEmits: Array<import('@services/photoImport/types').ScanProgress> = [];
+    const ctx = makeContext([]);
+    ctx.emit = (progress) => {
+      if (progress) progressEmits.push(progress as never);
+    };
+
+    await runScanPass(ctx, { homeCountry: 'US' });
+
+    // counting + one per distinct scanning percent (0..100 -> at most 101) + complete.
+    expect(progressEmits.length).toBeLessThanOrEqual(103);
+    expect(progressEmits.length).toBeGreaterThan(50);
+    expect(progressEmits[0].phase).toBe('counting');
+    expect(progressEmits.at(-1)).toEqual(
+      expect.objectContaining({ phase: 'complete', percentage: 100 })
+    );
+    // Dropped ticks still keep the job alive for stuck detection.
+    expect(ctx.heartbeat).toHaveBeenCalled();
+  });
+
+  it('lets a same-percent tick through once enough time has passed', async () => {
+    let now = 1_000_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    importService.extractPhotosWithLocation.mockImplementation(
+      (onProgress: (p: import('@services/photoImport/types').ScanProgress) => void) => {
+        onProgress({ phase: 'scanning', current: 1, total: 1000, percentage: 0 });
+        onProgress({ phase: 'scanning', current: 2, total: 1000, percentage: 0 });
+        now += 1_000;
+        onProgress({ phase: 'scanning', current: 3, total: 1000, percentage: 0 });
+        return Promise.resolve([]);
+      }
+    );
+    const progressEmits: number[] = [];
+    const ctx = makeContext([]);
+    ctx.emit = (progress) => {
+      if (progress) progressEmits.push((progress as { current: number }).current);
+    };
+
+    await runScanPass(ctx, { homeCountry: 'US' });
+
+    expect(progressEmits.slice(0, 2)).toEqual([1, 3]);
+  });
+});

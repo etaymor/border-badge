@@ -23,6 +23,13 @@ import type {
   QuizDraftState,
 } from './quizCreationTypes';
 
+/**
+ * Photos prepared and uploaded at once. Each prepare re-encodes a full-size
+ * photo, so this stays small to bound peak memory; 3 already hides most of the
+ * per-photo round trip.
+ */
+export const QUIZ_UPLOAD_CONCURRENCY = 3;
+
 interface QuizUploadTarget {
   storage_path: string;
   upload_url: string;
@@ -73,39 +80,74 @@ export async function uploadAndFinalize(
       return interruptedOutcome(state);
     }
 
-    for (let index = 0; index < pending.length; index++) {
-      if (signal?.aborted) {
-        return { status: 'cancelled' };
-      }
+    // Serialize draft writes: concurrent completions must land in order, and
+    // each write snapshots the latest in-memory state, so none is lost.
+    let saveChain: Promise<void> = Promise.resolve();
+    const persist = () => {
+      saveChain = saveChain.catch(() => undefined).then(() => saveDraftState(state));
+      return saveChain;
+    };
+
+    let next = 0;
+    let failed = false;
+    let cancelled = false;
+
+    const uploadOne = async (index: number) => {
       const pick = pending[index];
       const target = uploads[index];
-      try {
-        const preparedUri = await prepareQuizUploadImageForPick(pick);
-        const response = await expoFetch(target.upload_url, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'image/jpeg',
-            // KTD5: the server-directed cacheControl MUST accompany the signed
-            // upload (Supabase reads it as `cache-control: max-age=<value>`).
-            'cache-control': `max-age=${target.cache_control}`,
-          },
-          body: new ExpoFile(preparedUri),
-        });
-        if (!response.ok) {
-          throw new Error(`Upload failed with status ${response.status}`);
-        }
-        pick.uploaded = true;
-        pick.storagePath = target.storage_path;
-        await saveDraftState(state);
-        reportBuilding();
-      } catch (error) {
-        console.warn(
-          '[QuizCreation] Photo upload failed:',
-          error instanceof Error ? error.message : error
-        );
-        await saveDraftState(state);
-        return interruptedOutcome(state);
+      const preparedUri = await prepareQuizUploadImageForPick(pick);
+      const response = await expoFetch(target.upload_url, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'image/jpeg',
+          // KTD5: the server-directed cacheControl MUST accompany the signed
+          // upload (Supabase reads it as `cache-control: max-age=<value>`).
+          'cache-control': `max-age=${target.cache_control}`,
+        },
+        body: new ExpoFile(preparedUri),
+      });
+      if (!response.ok) {
+        throw new Error(`Upload failed with status ${response.status}`);
       }
+      pick.uploaded = true;
+      pick.storagePath = target.storage_path;
+      await persist();
+      reportBuilding();
+    };
+
+    // A few photos in flight at once: each one's prepare + PUT overlaps the
+    // others' instead of queueing behind them. Slots stay bound to their
+    // index, so completion order never reorders the game.
+    const worker = async () => {
+      while (!failed && !cancelled && next < pending.length) {
+        if (signal?.aborted) {
+          cancelled = true;
+          return;
+        }
+        const index = next++;
+        try {
+          await uploadOne(index);
+        } catch (error) {
+          console.warn(
+            '[QuizCreation] Photo upload failed:',
+            error instanceof Error ? error.message : error
+          );
+          failed = true;
+        }
+      }
+    };
+
+    await Promise.all(
+      Array.from({ length: Math.min(QUIZ_UPLOAD_CONCURRENCY, pending.length) }, worker)
+    );
+
+    if (failed) {
+      await persist();
+      return interruptedOutcome(state);
+    }
+    if (cancelled || signal?.aborted) {
+      await saveChain;
+      return { status: 'cancelled' };
     }
   }
 

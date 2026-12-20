@@ -2,7 +2,14 @@
  * React Query hooks for entries API.
  */
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { Alert } from 'react-native';
 
 import { api } from '@services/api';
@@ -165,18 +172,41 @@ function transformEntry(entry: Record<string, unknown>): EntryWithPlace {
 // Stale time for entries - 5 minutes (entries change only via mutations)
 const ENTRIES_STALE_TIME = 1000 * 60 * 5;
 
+// GET /trips/{id}/entries defaults to limit=50 and caps at 100, so the full
+// list has to be paged through at the backend maximum.
+const ENTRIES_FETCH_ALL_PAGE_SIZE = 100;
+
+/**
+ * Query options for a trip's (non-paginated) entry list. Exported so callers
+ * that only need the list at a specific moment (e.g. the free-tier entry-count
+ * gate at submit) can `queryClient.fetchQuery(entriesQueryOptions(id))` -
+ * cache-first within staleTime - instead of subscribing on mount.
+ */
+export function entriesQueryOptions(tripId: string) {
+  return {
+    queryKey: [...ENTRIES_QUERY_KEY, tripId],
+    queryFn: async (): Promise<EntryWithPlace[]> => {
+      const rawEntries: Record<string, unknown>[] = [];
+      for (let offset = 0; ; offset += ENTRIES_FETCH_ALL_PAGE_SIZE) {
+        const response = await api.get(`/trips/${tripId}/entries`, {
+          params: { limit: ENTRIES_FETCH_ALL_PAGE_SIZE, offset },
+        });
+        const page = response.data as Record<string, unknown>[];
+        rawEntries.push(...page);
+        if (page.length < ENTRIES_FETCH_ALL_PAGE_SIZE) break;
+      }
+      return rawEntries.map(transformEntry);
+    },
+    staleTime: ENTRIES_STALE_TIME,
+    gcTime: 1000 * 60 * 30, // 30 minutes
+  };
+}
+
 // Fetch all entries for a trip
 export function useEntries(tripId: string) {
   return useQuery({
-    queryKey: [...ENTRIES_QUERY_KEY, tripId],
-    queryFn: async (): Promise<EntryWithPlace[]> => {
-      const response = await api.get(`/trips/${tripId}/entries`);
-      const rawEntries = response.data as Record<string, unknown>[];
-      return rawEntries.map(transformEntry);
-    },
+    ...entriesQueryOptions(tripId),
     enabled: !!tripId,
-    staleTime: ENTRIES_STALE_TIME,
-    gcTime: 1000 * 60 * 30, // 30 minutes
   });
 }
 
@@ -314,6 +344,91 @@ export function useCreateEntry() {
   });
 }
 
+// Cached shapes under ['entries', tripId, ...]: the flat list (useEntries) and
+// the paginated feeds (useInfiniteEntries, one per sort order).
+type EntriesListCache = EntryWithPlace[] | InfiniteData<EntriesPage> | undefined;
+
+interface CachedMediaRow {
+  id: string;
+  url: string;
+  thumbnail_url: string | null;
+  status: MediaFile['status'];
+  file_path?: string;
+}
+
+function patchEntriesListCache(
+  cached: EntriesListCache,
+  entryId: string,
+  merge: (old: EntryWithPlace) => EntryWithPlace
+): EntriesListCache {
+  if (!cached) return cached;
+  const patchArray = (entries: EntryWithPlace[]) => {
+    const index = entries.findIndex((e) => e.id === entryId);
+    if (index === -1) return entries;
+    const next = entries.slice();
+    next[index] = merge(entries[index]);
+    return next;
+  };
+  if (Array.isArray(cached)) return patchArray(cached);
+  if (!Array.isArray(cached.pages)) return cached;
+  let changed = false;
+  const pages = cached.pages.map((page) => {
+    const entries = patchArray(page.entries);
+    if (entries === page.entries) return page;
+    changed = true;
+    return { ...page, entries };
+  });
+  return changed ? { ...cached, pages } : cached;
+}
+
+/**
+ * Apply a successful entry PATCH to the cache without refetching the trip's
+ * entry lists. Previously this invalidated ['entries', tripId], which refetched
+ * every active list under it - for the infinite trip feed, every loaded page in
+ * sequence - to show one edited title.
+ *
+ * The PATCH response carries no media_files (the backend returns []), so cached
+ * media is kept, refreshed from the entry's media query when that is settled
+ * (photos can be added/removed in edit mode). Falls back to a real refetch when
+ * the patch cannot be trusted: the sort key (entry_date) changed, or the entry's
+ * media query is mid-refetch. Otherwise lists are only marked stale so the next
+ * mount reconciles with the server.
+ */
+function applyEntryUpdateToCache(queryClient: QueryClient, data: EntryWithPlace) {
+  const mediaKey = ['media', 'entry', data.id];
+  const mediaState = queryClient.getQueryState(mediaKey);
+  const mediaSettled =
+    !!mediaState && !mediaState.isInvalidated && mediaState.fetchStatus === 'idle';
+  const cachedMedia = queryClient.getQueryData<CachedMediaRow[]>(mediaKey);
+  // Same filter the list endpoint applies: only uploaded files with a path.
+  const latestMedia: MediaFile[] | undefined =
+    mediaSettled && cachedMedia
+      ? cachedMedia
+          .filter((m) => m.status === 'uploaded' && !!m.file_path)
+          .map((m) => ({ id: m.id, url: m.url, thumbnail_url: m.thumbnail_url, status: m.status }))
+      : undefined;
+  let needsRefetch = !!mediaState && !mediaSettled;
+
+  const merge = (old: EntryWithPlace): EntryWithPlace => {
+    if (old.entry_date !== data.entry_date) needsRefetch = true;
+    return { ...old, ...data, media_files: latestMedia ?? old.media_files };
+  };
+
+  queryClient.setQueryData<EntryWithPlace>([...ENTRIES_QUERY_KEY, 'detail', data.id], (old) =>
+    old ? merge(old) : data
+  );
+
+  const listKey = [...ENTRIES_QUERY_KEY, data.trip_id];
+  queryClient.setQueriesData<EntriesListCache>({ queryKey: listKey }, (cached) =>
+    patchEntriesListCache(cached, data.id, merge)
+  );
+
+  queryClient.invalidateQueries({
+    queryKey: listKey,
+    refetchType: needsRefetch ? 'active' : 'none',
+  });
+}
+
 // Update an existing entry
 export function useUpdateEntry() {
   const queryClient = useQueryClient();
@@ -349,10 +464,7 @@ export function useUpdateEntry() {
       return transformEntry(response.data as Record<string, unknown>);
     },
     onSuccess: (data) => {
-      // Optimistically update the detail cache with returned data
-      queryClient.setQueryData([...ENTRIES_QUERY_KEY, 'detail', data.id], data);
-      // Only invalidate trip list for sorting/ordering changes
-      queryClient.invalidateQueries({ queryKey: [...ENTRIES_QUERY_KEY, data.trip_id] });
+      applyEntryUpdateToCache(queryClient, data);
     },
     onError: (error) => {
       const message = error instanceof Error ? error.message : 'Failed to update entry';

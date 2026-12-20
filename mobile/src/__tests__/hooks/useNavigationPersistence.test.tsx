@@ -12,6 +12,14 @@ import type { NavigationState } from '@react-navigation/native';
 import type { Session } from '@supabase/supabase-js';
 
 import { useNavigationPersistence } from '@hooks/useNavigationPersistence';
+import { sanitizeNavigationState } from '@utils/navigationPersistence';
+
+jest.mock('@utils/navigationPersistence', () => {
+  const actual = jest.requireActual('@utils/navigationPersistence');
+  return { ...actual, sanitizeNavigationState: jest.fn(actual.sanitizeNavigationState) };
+});
+
+const mockSanitize = sanitizeNavigationState as jest.Mock;
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn().mockResolvedValue(null),
@@ -21,8 +29,8 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 
 const mockSetItem = AsyncStorage.setItem as jest.Mock;
 
-function makeSession(): Session {
-  return { user: { id: 'user-1' } } as unknown as Session;
+function makeSession(accessToken = 'token-1', userId = 'user-1'): Session {
+  return { access_token: accessToken, user: { id: userId } } as unknown as Session;
 }
 
 function makeState(routeName: string): NavigationState {
@@ -39,7 +47,7 @@ function makeState(routeName: string): NavigationState {
 describe('useNavigationPersistence write debounce', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.useFakeTimers();
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
   });
 
   afterEach(() => {
@@ -106,5 +114,49 @@ describe('useNavigationPersistence write debounce', () => {
       jest.advanceTimersByTime(1000);
     });
     expect(mockSetItem).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useNavigationPersistence per-change cost', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('does no sanitize/serialize work per change - only once when the debounced write fires', () => {
+    const { result } = renderHook(() => useNavigationPersistence(makeSession()));
+
+    act(() => {
+      for (const name of ['A', 'B', 'C', 'D', 'E']) {
+        result.current.handleNavigationStateChange(makeState(name));
+      }
+    });
+    expect(mockSanitize).not.toHaveBeenCalled();
+
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(mockSanitize).toHaveBeenCalledTimes(1);
+    expect(mockSetItem.mock.calls[0][1]).toContain('"name":"E"');
+  });
+
+  it('keeps handleNavigationStateChange stable across a token refresh for the same user', () => {
+    const { result, rerender } = renderHook(
+      ({ session }: { session: Session | null }) => useNavigationPersistence(session),
+      { initialProps: { session: makeSession('token-1') } }
+    );
+    const first = result.current.handleNavigationStateChange;
+
+    // TOKEN_REFRESHED: a new Session object, same user.
+    rerender({ session: makeSession('token-2') });
+    expect(result.current.handleNavigationStateChange).toBe(first);
+
+    // A different user is a real change.
+    rerender({ session: makeSession('token-3', 'user-2') });
+    expect(result.current.handleNavigationStateChange).not.toBe(first);
   });
 });

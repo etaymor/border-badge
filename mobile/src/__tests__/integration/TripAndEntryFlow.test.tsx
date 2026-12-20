@@ -374,7 +374,9 @@ describe('TripAndEntryFlow Integration', () => {
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-      expect(mockedApi.get).toHaveBeenCalledWith('/trips/trip-123/entries');
+      expect(mockedApi.get).toHaveBeenCalledWith('/trips/trip-123/entries', {
+        params: { limit: 100, offset: 0 },
+      });
       expect(result.current.data).toHaveLength(1);
       // Verify transformation
       expect(result.current.data?.[0].entry_type).toBe('place');
@@ -677,7 +679,7 @@ describe('TripAndEntryFlow Integration', () => {
       });
     });
 
-    it('optimistically updates detail cache and invalidates list cache', async () => {
+    it('updates detail cache and marks list cache stale without refetching', async () => {
       const backendResponse = {
         id: 'entry-123',
         trip_id: 'trip-123',
@@ -704,13 +706,19 @@ describe('TripAndEntryFlow Integration', () => {
         });
       });
 
-      // Optimistic update to detail cache
+      // Detail cache updated from the response (updater merges with any cached entry)
       expect(setQueryDataSpy).toHaveBeenCalledWith(
         ['entries', 'detail', 'entry-123'],
-        expect.any(Object)
+        expect.any(Function)
       );
-      // Invalidate trip entries list
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['entries', 'trip-123'] });
+      expect(queryClient.getQueryData(['entries', 'detail', 'entry-123'])).toMatchObject({
+        title: 'Updated',
+      });
+      // Lists are patched in place and only marked stale - no refetch of every page
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ['entries', 'trip-123'],
+        refetchType: 'none',
+      });
     });
 
     it('handles update failure gracefully', async () => {

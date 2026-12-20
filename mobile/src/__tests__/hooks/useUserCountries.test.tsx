@@ -10,15 +10,22 @@
  */
 
 import React from 'react';
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
 
-import { useUserCountries } from '@hooks/useUserCountries';
+import { useAddUserCountry, useRemoveUserCountry, useUserCountries } from '@hooks/useUserCountries';
 import { api } from '@services/api';
 import * as countriesDb from '@services/countriesDb';
 import { useAuthStore } from '@stores/authStore';
 import { createTestQueryClient } from '../utils/testUtils';
+
+jest.mock('@services/analytics', () => ({
+  Analytics: {
+    addCountryVisited: jest.fn(),
+    addCountryWishlist: jest.fn(),
+  },
+}));
 
 // Mock API
 const mockedApi = api as jest.Mocked<typeof api>;
@@ -456,6 +463,170 @@ describe('useUserCountries', () => {
       // No local data, so query shows loading state normally
       expect(result.current.data).toBeUndefined();
       expect(result.current.isLoading).toBe(true);
+    });
+  });
+
+  describe('refetch after a mutation (jank regression)', () => {
+    function deferred<T>() {
+      let resolve!: (v: T) => void;
+      let reject!: (e: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    it('keeps showing query data (not the stale mount-time SQLite snapshot) while refetching', async () => {
+      useAuthStore.setState({ session: mockSession, isMigrating: false });
+      mockedCountriesDb.getLocalUserCountries.mockResolvedValue(mockLocalCountries);
+      mockedApi.get.mockResolvedValueOnce({ data: mockApiCountries });
+
+      // Read isFetching during render so the hook re-renders on fetch-state changes
+      const { result } = renderHook(
+        () => {
+          const q = useUserCountries();
+          return { data: q.data, isFetching: q.isFetching };
+        },
+        { wrapper: createWrapper(queryClient) }
+      );
+
+      await waitFor(() => expect(result.current.data).toEqual(mockApiCountries));
+
+      // Simulate the post-mutation invalidate: a slow background refetch
+      const refetch = deferred<{ data: typeof mockApiCountries }>();
+      mockedApi.get.mockReturnValueOnce(refetch.promise);
+      act(() => {
+        void queryClient.invalidateQueries({ queryKey: ['user-countries'] });
+      });
+      await waitFor(() => expect(result.current.isFetching).toBe(true));
+
+      // Must NOT fall back to the 3-item local snapshot mid-refetch
+      expect(result.current.data).toEqual(mockApiCountries);
+
+      await act(async () => {
+        refetch.resolve({ data: mockApiCountries });
+      });
+      await waitFor(() => expect(result.current.isFetching).toBe(false));
+    });
+  });
+
+  describe('optimistic mutations', () => {
+    function deferred<T>() {
+      let resolve!: (v: T) => void;
+      let reject!: (e: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    function useBoth() {
+      return {
+        query: useUserCountries(),
+        add: useAddUserCountry(),
+        remove: useRemoveUserCountry(),
+      };
+    }
+
+    async function renderLoaded() {
+      useAuthStore.setState({ session: mockSession, isMigrating: false });
+      mockedApi.get.mockResolvedValue({ data: mockApiCountries });
+      const hook = renderHook(() => useBoth(), { wrapper: createWrapper(queryClient) });
+      await waitFor(() => expect(hook.result.current.query.data).toEqual(mockApiCountries));
+      return hook;
+    }
+
+    it('adds a new country to the cache before the POST resolves', async () => {
+      const { result } = await renderLoaded();
+      const post = deferred<{ data: unknown }>();
+      mockedApi.post.mockReturnValueOnce(post.promise);
+
+      act(() => {
+        result.current.add.mutate({ country_code: 'JP', status: 'visited' });
+      });
+
+      await waitFor(() =>
+        expect(result.current.query.data?.find((c) => c.country_code === 'JP')).toMatchObject({
+          country_code: 'JP',
+          status: 'visited',
+        })
+      );
+      // Existing entries are preserved
+      expect(result.current.query.data?.map((c) => c.country_code)).toEqual(
+        expect.arrayContaining(['US', 'FR', 'JP'])
+      );
+
+      await act(async () => {
+        post.resolve({ data: {} });
+      });
+    });
+
+    it('updates status in place when the country already exists (server upserts)', async () => {
+      const { result } = await renderLoaded();
+      const post = deferred<{ data: unknown }>();
+      mockedApi.post.mockReturnValueOnce(post.promise);
+
+      act(() => {
+        result.current.add.mutate({ country_code: 'FR', status: 'visited' });
+      });
+
+      await waitFor(() =>
+        expect(result.current.query.data?.find((c) => c.country_code === 'FR')?.status).toBe(
+          'visited'
+        )
+      );
+      expect(result.current.query.data?.filter((c) => c.country_code === 'FR')).toHaveLength(1);
+
+      await act(async () => {
+        post.resolve({ data: {} });
+      });
+    });
+
+    it('rolls back an optimistic add when the POST fails', async () => {
+      const { result } = await renderLoaded();
+      const post = deferred<{ data: unknown }>();
+      mockedApi.post.mockReturnValueOnce(post.promise);
+
+      act(() => {
+        result.current.add.mutate({ country_code: 'JP', status: 'visited' });
+      });
+      await waitFor(() =>
+        expect(result.current.query.data?.some((c) => c.country_code === 'JP')).toBe(true)
+      );
+
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      await act(async () => {
+        post.reject(new Error('boom'));
+      });
+
+      await waitFor(() =>
+        expect(result.current.query.data?.some((c) => c.country_code === 'JP')).toBe(false)
+      );
+    });
+
+    it('removes a country from the cache before the DELETE resolves, and rolls back on error', async () => {
+      const { result } = await renderLoaded();
+      const del = deferred<void>();
+      mockedApi.delete.mockReturnValueOnce(del.promise);
+
+      act(() => {
+        result.current.remove.mutate('US');
+      });
+
+      await waitFor(() =>
+        expect(result.current.query.data?.some((c) => c.country_code === 'US')).toBe(false)
+      );
+
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      await act(async () => {
+        del.reject(new Error('boom'));
+      });
+
+      await waitFor(() =>
+        expect(result.current.query.data?.some((c) => c.country_code === 'US')).toBe(true)
+      );
     });
   });
 });

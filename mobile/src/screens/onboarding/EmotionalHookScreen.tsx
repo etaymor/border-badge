@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Animated,
   Image,
@@ -16,6 +16,7 @@ import { OnboardingHeaderSpacer } from '@components/onboarding/OnboardingHeader'
 import { Text } from '@components/ui';
 import { colors } from '@constants/colors';
 import { fonts } from '@constants/typography';
+import { useAfterPushTransition } from '@hooks/useAfterPushTransition';
 import { useScreenEntrance } from '@hooks/useScreenEntrance';
 import type { OnboardingStackScreenProps } from '@navigation/types';
 import { Analytics } from '@services/analytics';
@@ -37,9 +38,12 @@ export function EmotionalHookScreen({ navigation }: Props) {
   }, []);
 
   // Request App Tracking Transparency permission (iOS only).
-  // Shown after account creation, before the paywall.
+  // Shown after account creation, before the paywall. Waits for the push to
+  // settle: the system alert raised from a mount effect landed mid-transition.
+  const [pushSettled, setPushSettled] = useState(false);
+  useAfterPushTransition(() => setPushSettled(true));
   useEffect(() => {
-    if (Platform.OS !== 'ios' || !session) return;
+    if (Platform.OS !== 'ios' || !session || !pushSettled) return;
     const requestTracking = async () => {
       const { status } = await requestTrackingPermissionsAsync();
       Settings.setAdvertiserTrackingEnabled(status === 'granted');
@@ -47,7 +51,7 @@ export function EmotionalHookScreen({ navigation }: Props) {
     requestTracking().catch((error) => {
       console.warn('[ATT] Failed to request tracking permission:', error);
     });
-  }, [session]);
+  }, [session, pushSettled]);
 
   const handleContinue = () => {
     navigation.navigate('FunctionalHook');
