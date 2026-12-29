@@ -15,7 +15,7 @@ import { PhotoPermissionCarousel } from '@components/photos/PhotoPermissionCarou
 import { PhotoPermissionRecoverySheet } from '@components/photos/PhotoPermissionRecoverySheet';
 import PermissionBeatVisual from '@components/photos/permissionBeats/PermissionBeatVisual';
 import { StageHero } from '@components/photos/StageHero';
-import { SatisfactionModal } from '@components/review';
+import { ReviewRequestModal } from '@components/review';
 import { GlassBackButton, GlassIconButton } from '@components/ui';
 import type { TripCandidateDisplay, LocationClusterDisplay } from '@services/photoImport';
 import type { MergedSuggestion } from './photoImportTypes';
@@ -277,13 +277,7 @@ export function PhotoImportScreen({ navigation, route }: Props) {
   const hasConfirmedPlaceRef = useRef(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [pendingBackAction, setPendingBackAction] = useState<'candidates' | 'goBack' | null>(null);
-  const {
-    checkEligibility,
-    startReviewFlow,
-    handlePositiveResponse,
-    handleNegativeResponse,
-    handleDismiss,
-  } = useReviewRequest();
+  const { checkEligibility, startReviewFlow, handleRate, handleDismiss } = useReviewRequest();
 
   // Reset gallery index when gallery opens
   useEffect(() => {
@@ -441,17 +435,11 @@ export function PhotoImportScreen({ navigation, route }: Props) {
     setPendingBackAction(null);
   }, [pendingBackAction, backToCandidates, navigation]);
 
-  const handleReviewPositive = useCallback(async () => {
+  const handleReviewRate = useCallback(async () => {
     setShowReviewModal(false);
-    await handlePositiveResponse('first_photo_import');
+    await handleRate('first_photo_import');
     completePendingNavigation();
-  }, [handlePositiveResponse, completePendingNavigation]);
-
-  const handleReviewNegative = useCallback(() => {
-    setShowReviewModal(false);
-    handleNegativeResponse('first_photo_import');
-    completePendingNavigation();
-  }, [handleNegativeResponse, completePendingNavigation]);
+  }, [handleRate, completePendingNavigation]);
 
   const handleReviewDismiss = useCallback(() => {
     setShowReviewModal(false);
@@ -866,11 +854,10 @@ export function PhotoImportScreen({ navigation, route }: Props) {
         onClose={() => setShowTripSwitcher(false)}
       />
 
-      {/* Review Satisfaction Modal */}
-      <SatisfactionModal
+      {/* Review request note */}
+      <ReviewRequestModal
         visible={showReviewModal}
-        onPositive={handleReviewPositive}
-        onNegative={handleReviewNegative}
+        onRate={handleReviewRate}
         onDismiss={handleReviewDismiss}
       />
     </View>

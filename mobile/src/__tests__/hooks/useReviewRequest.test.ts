@@ -4,6 +4,7 @@
  * Tests eligibility checks, trigger locking, handler flows, and native review integration
  */
 import { renderHook, act } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import * as StoreReview from 'expo-store-review';
 
 import { useReviewRequest, type ReviewTrigger } from '@hooks/useReviewRequest';
@@ -21,7 +22,7 @@ jest.mock('@services/analytics', () => ({
   Analytics: {
     reviewSatisfactionShown: jest.fn(),
     reviewSatisfactionPositive: jest.fn(),
-    reviewSatisfactionNegative: jest.fn(),
+    reviewStoreOpened: jest.fn(),
     reviewSatisfactionDismissed: jest.fn(),
     reviewNativeRequested: jest.fn(),
     reviewNativeUnavailable: jest.fn(),
@@ -45,6 +46,7 @@ describe('useReviewRequest', () => {
     // Mock StoreReview defaults
     (StoreReview.hasAction as jest.Mock).mockResolvedValue(true);
     (StoreReview.requestReview as jest.Mock).mockResolvedValue(undefined);
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as unknown as void);
   });
 
   describe('checkEligibility', () => {
@@ -252,9 +254,9 @@ describe('useReviewRequest', () => {
         firstTrigger = result.current.startReviewFlow('post_onboarding');
       });
 
-      // Simulate reset by calling handleNegativeResponse
+      // Simulate reset by calling handleDismiss
       act(() => {
-        result.current.handleNegativeResponse('post_onboarding');
+        result.current.handleDismiss('post_onboarding');
       });
 
       act(() => {
@@ -266,18 +268,34 @@ describe('useReviewRequest', () => {
     });
   });
 
-  describe('handlePositiveResponse', () => {
-    it('marks review completed and requests native review', async () => {
+  describe('handleRate', () => {
+    it('marks review completed and opens the store review page', async () => {
       (StoreReview.hasAction as jest.Mock).mockResolvedValue(true);
 
       const { result } = renderHook(() => useReviewRequest());
 
       await act(async () => {
-        await result.current.handlePositiveResponse('post_onboarding');
+        await result.current.handleRate('post_onboarding');
       });
 
       expect(Analytics.reviewSatisfactionPositive).toHaveBeenCalledWith('post_onboarding');
       expect(useReviewStore.getState().hasCompletedReview).toBe(true);
+      expect(Linking.openURL).toHaveBeenCalledWith(
+        expect.stringContaining('id6757568311?action=write-review')
+      );
+      expect(StoreReview.requestReview).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the native prompt when the store cannot be opened', async () => {
+      jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+      (Linking.openURL as jest.Mock).mockRejectedValueOnce(new Error('no store'));
+      const { result } = renderHook(() => useReviewRequest());
+
+      await act(async () => {
+        await result.current.handleRate('country_visited');
+      });
+
+      expect(Analytics.reviewStoreOpened).not.toHaveBeenCalled();
       expect(StoreReview.requestReview).toHaveBeenCalled();
     });
 
@@ -293,39 +311,10 @@ describe('useReviewRequest', () => {
 
       // Positive response should reset lock and mark completed
       await act(async () => {
-        await result.current.handlePositiveResponse('post_onboarding');
+        await result.current.handleRate('post_onboarding');
       });
 
       expect(useReviewStore.getState().hasCompletedReview).toBe(true);
-    });
-  });
-
-  describe('handleNegativeResponse', () => {
-    it('records negative response and starts cooldown', () => {
-      const { result } = renderHook(() => useReviewRequest());
-
-      act(() => {
-        result.current.handleNegativeResponse('post_onboarding');
-      });
-
-      expect(Analytics.reviewSatisfactionNegative).toHaveBeenCalledWith('post_onboarding');
-      expect(useReviewStore.getState().lastPromptTimestamp).not.toBeNull();
-    });
-
-    it('resets trigger lock after negative response', () => {
-      const { result } = renderHook(() => useReviewRequest());
-
-      // Lock the trigger
-      act(() => {
-        result.current.startReviewFlow('post_onboarding');
-      });
-
-      // Negative response should reset lock
-      act(() => {
-        result.current.handleNegativeResponse('post_onboarding');
-      });
-
-      expect(useReviewStore.getState().lastPromptTimestamp).not.toBeNull();
     });
   });
 
@@ -380,40 +369,15 @@ describe('useReviewRequest', () => {
 
       // Handle positive response
       await act(async () => {
-        await result.current.handlePositiveResponse('post_onboarding');
+        await result.current.handleRate('post_onboarding');
       });
 
       expect(useReviewStore.getState().hasCompletedReview).toBe(true);
       expect(Analytics.reviewSatisfactionPositive).toHaveBeenCalled();
-      expect(StoreReview.requestReview).toHaveBeenCalled();
-    });
-
-    it('complete negative review flow', async () => {
-      const { result } = renderHook(() => useReviewRequest());
-
-      // Check eligibility
-      let canShow = false;
-      act(() => {
-        canShow = result.current.checkEligibility('first_social_save');
-      });
-      expect(canShow).toBe(true);
-
-      // Start flow
-      let flowStarted = false;
-      act(() => {
-        flowStarted = result.current.startReviewFlow('first_social_save');
-      });
-      expect(flowStarted).toBe(true);
-
-      // Handle negative response
-      act(() => {
-        result.current.handleNegativeResponse('first_social_save');
-      });
-
-      expect(useReviewStore.getState().lastPromptTimestamp).not.toBeNull();
-      expect(Analytics.reviewSatisfactionNegative).toHaveBeenCalled();
-      // Should NOT mark as completed
-      expect(useReviewStore.getState().hasCompletedReview).toBe(false);
+      expect(Linking.openURL).toHaveBeenCalledWith(
+        expect.stringContaining('id6757568311?action=write-review')
+      );
+      expect(StoreReview.requestReview).not.toHaveBeenCalled();
     });
 
     it('complete dismiss flow', async () => {
