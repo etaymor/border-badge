@@ -19,12 +19,13 @@ describe('ReviewRequestModal', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('shows the signed note when visible', () => {
-    const { getByText } = renderModal();
+    const { getByText, getByLabelText } = renderModal();
 
     expect(getByText('A quick favor?')).toBeTruthy();
     expect(getByText(/I built Atlasi/)).toBeTruthy();
     expect(getByText(/a quick rating on the App Store/)).toBeTruthy();
     expect(getByText('Emerson')).toBeTruthy();
+    expect(getByLabelText('Emerson')).toBeTruthy();
   });
 
   it('renders nothing when not visible', () => {

@@ -5,26 +5,15 @@
  * tapping outside the card) dismisses the note and starts the cooldown.
  */
 import React from 'react';
-import {
-  Image,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  type ImageSourcePropType,
-} from 'react-native';
+import { Image, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 import { Text } from '@components/ui';
 import { colors, withAlpha } from '@constants/colors';
 import { fonts } from '@constants/typography';
+import founderHeadshot from '../../../assets/founder-headshot.jpg';
 
 const FOUNDER_NAME = 'Emerson';
-
-// Set to require('../../../assets/<file>') once there is a headshot. Until then
-// the avatar shows the founder's initial.
-const FOUNDER_PHOTO: ImageSourcePropType | null = null;
 
 const STORE_NAME = Platform.OS === 'android' ? 'Google Play' : 'the App Store';
 
@@ -58,19 +47,11 @@ export function ReviewRequestModal({ visible, onRate, onDismiss }: ReviewRequest
           accessible={false}
         >
           <View style={styles.header}>
-            <View style={styles.avatar}>
-              {FOUNDER_PHOTO ? (
-                <Image
-                  source={FOUNDER_PHOTO}
-                  style={styles.avatarImage}
-                  accessibilityLabel={FOUNDER_NAME}
-                />
-              ) : (
-                <Text style={styles.avatarInitial} responsive={false} accessible={false}>
-                  {FOUNDER_NAME.charAt(0)}
-                </Text>
-              )}
-            </View>
+            <Image
+              source={founderHeadshot}
+              style={styles.avatar}
+              accessibilityLabel={FOUNDER_NAME}
+            />
             <Text style={styles.title} accessibilityRole="header">
               A quick favor?
             </Text>
@@ -138,20 +119,6 @@ const styles = StyleSheet.create({
     width: AVATAR_SIZE,
     height: AVATAR_SIZE,
     borderRadius: AVATAR_SIZE / 2,
-    overflow: 'hidden',
-    backgroundColor: colors.midnightNavy,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarImage: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-  },
-  avatarInitial: {
-    fontFamily: fonts.playfair.bold,
-    fontSize: 28,
-    lineHeight: 36,
-    color: colors.warmCream,
   },
   title: {
     flex: 1,
