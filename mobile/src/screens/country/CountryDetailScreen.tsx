@@ -22,7 +22,7 @@ import {
   CountryEmptyState,
   TripsSectionHeader,
 } from '@components/country';
-import { SatisfactionModal } from '@components/review';
+import { ReviewRequestModal } from '@components/review';
 import { ShareCardOverlay } from '@components/share/ShareCardOverlay';
 import { useCountries, useCountryByCode } from '@hooks/useCountries';
 import { useCountryPhotoInfo } from '@hooks/useCountryPhotoInfo';
@@ -57,13 +57,7 @@ export function CountryDetailScreen({ navigation, route }: Props) {
 
   // Review request state
   const [showReviewModal, setShowReviewModal] = useState(false);
-  const {
-    checkEligibility,
-    startReviewFlow,
-    handlePositiveResponse,
-    handleNegativeResponse,
-    handleDismiss,
-  } = useReviewRequest();
+  const { checkEligibility, startReviewFlow, handleRate, handleDismiss } = useReviewRequest();
 
   // Data Hooks
   const code = countryCode || countryId;
@@ -262,15 +256,10 @@ export function CountryDetailScreen({ navigation, route }: Props) {
     }
   }, [checkEligibility, startReviewFlow]);
 
-  const handleReviewPositive = useCallback(async () => {
+  const handleReviewRate = useCallback(async () => {
     setShowReviewModal(false);
-    await handlePositiveResponse('country_visited');
-  }, [handlePositiveResponse]);
-
-  const handleReviewNegative = useCallback(() => {
-    setShowReviewModal(false);
-    handleNegativeResponse('country_visited');
-  }, [handleNegativeResponse]);
+    await handleRate('country_visited');
+  }, [handleRate]);
 
   const handleReviewDismiss = useCallback(() => {
     setShowReviewModal(false);
@@ -542,10 +531,9 @@ export function CountryDetailScreen({ navigation, route }: Props) {
         onDismiss={handleCloseShare}
       />
 
-      <SatisfactionModal
+      <ReviewRequestModal
         visible={showReviewModal}
-        onPositive={handleReviewPositive}
-        onNegative={handleReviewNegative}
+        onRate={handleReviewRate}
         onDismiss={handleReviewDismiss}
       />
     </View>

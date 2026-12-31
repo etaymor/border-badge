@@ -1,10 +1,11 @@
 /**
  * useReviewRequest - Hook for managing app review request flow
  *
- * Provides eligibility checks and handlers for the two-step satisfaction gate flow.
- * Uses expo-store-review for native App Store/Play Store review prompts.
+ * Provides eligibility checks and handlers for the founder's-note review prompt.
+ * Rating opens the store's review page, with the native in-app prompt as a fallback.
  */
 import { useCallback, useRef } from 'react';
+import { Linking, Platform } from 'react-native';
 import * as StoreReview from 'expo-store-review';
 
 import {
@@ -15,6 +16,14 @@ import {
   selectHasTriggeredFirstPhotoImport,
 } from '@stores/reviewStore';
 import { Analytics } from '@services/analytics';
+
+// The rate button deep-links to the store rather than calling requestReview():
+// the OS rate-limits that prompt and may silently show nothing, which would make
+// an explicit "Rate Atlasi" tap look broken.
+const STORE_REVIEW_URL =
+  Platform.OS === 'android'
+    ? 'market://details?id=com.atlasi.app&showAllReviews=true'
+    : 'itms-apps://itunes.apple.com/app/viewContentsUserReviews/id6757568311?action=write-review';
 
 export type ReviewTrigger =
   | 'post_onboarding'
@@ -37,16 +46,10 @@ interface UseReviewRequestReturn {
   startReviewFlow: (trigger: ReviewTrigger) => boolean;
 
   /**
-   * Record that user responded positively.
-   * This marks review as "completed" and triggers native prompt.
+   * User tapped the rate button.
+   * This marks review as "completed" and opens the store's review page.
    */
-  handlePositiveResponse: (trigger: ReviewTrigger) => Promise<void>;
-
-  /**
-   * Record that user responded negatively.
-   * This starts the 7-day cooldown but does NOT mark as completed.
-   */
-  handleNegativeResponse: (trigger: ReviewTrigger) => void;
+  handleRate: (trigger: ReviewTrigger) => Promise<void>;
 
   /**
    * Record that user dismissed without responding.
@@ -149,29 +152,27 @@ export function useReviewRequest(): UseReviewRequestReturn {
     }
   }, []);
 
-  const handlePositiveResponse = useCallback(
+  const openStoreReview = useCallback(async (): Promise<void> => {
+    try {
+      await Linking.openURL(STORE_REVIEW_URL);
+      Analytics.reviewStoreOpened();
+    } catch (error) {
+      console.warn('Failed to open store review page:', error);
+      await requestNativeReview();
+    }
+  }, [requestNativeReview]);
+
+  const handleRate = useCallback(
     async (trigger: ReviewTrigger) => {
       Analytics.reviewSatisfactionPositive(trigger);
       markReviewCompleted();
 
-      // Request native review
-      await requestNativeReview();
+      await openStoreReview();
 
       // Reset lock so the same trigger can fire again in future sessions
       triggerLockRef.current = null;
     },
-    [markReviewCompleted, requestNativeReview]
-  );
-
-  const handleNegativeResponse = useCallback(
-    (trigger: ReviewTrigger) => {
-      Analytics.reviewSatisfactionNegative(trigger);
-      recordPromptShown(); // Start cooldown
-
-      // Reset lock so the same trigger can fire again in future sessions
-      triggerLockRef.current = null;
-    },
-    [recordPromptShown]
+    [markReviewCompleted, openStoreReview]
   );
 
   const handleDismiss = useCallback(
@@ -188,8 +189,7 @@ export function useReviewRequest(): UseReviewRequestReturn {
   return {
     checkEligibility,
     startReviewFlow,
-    handlePositiveResponse,
-    handleNegativeResponse,
+    handleRate,
     handleDismiss,
   };
 }

@@ -26,7 +26,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { PlacesAutocomplete, MultiPlaceList } from '@components/places';
 import { CategorySelector } from '@components/entries';
-import { SatisfactionModal } from '@components/review';
+import { ReviewRequestModal } from '@components/review';
 import { GlassBackButton, GlassInput, Button } from '@components/ui';
 import { TripSelector } from '@components/share/TripSelector';
 import { colors } from '@constants/colors';
@@ -52,13 +52,7 @@ export function ShareCaptureScreen({ route, navigation }: Props) {
   // Review request state
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [pendingNavigationTripId, setPendingNavigationTripId] = useState<string | undefined>();
-  const {
-    checkEligibility,
-    startReviewFlow,
-    handlePositiveResponse,
-    handleNegativeResponse,
-    handleDismiss,
-  } = useReviewRequest();
+  const { checkEligibility, startReviewFlow, handleRate, handleDismiss } = useReviewRequest();
 
   // Refs for scroll behavior
   const scrollViewRef = useRef<ScrollView>(null);
@@ -139,17 +133,11 @@ export function ShareCaptureScreen({ route, navigation }: Props) {
     }
   }, [navigation, pendingNavigationTripId]);
 
-  const handleReviewPositive = useCallback(async () => {
+  const handleReviewRate = useCallback(async () => {
     setShowReviewModal(false);
-    await handlePositiveResponse('first_social_save');
+    await handleRate('first_social_save');
     navigateAfterReview();
-  }, [handlePositiveResponse, navigateAfterReview]);
-
-  const handleReviewNegative = useCallback(() => {
-    setShowReviewModal(false);
-    handleNegativeResponse('first_social_save');
-    navigateAfterReview();
-  }, [handleNegativeResponse, navigateAfterReview]);
+  }, [handleRate, navigateAfterReview]);
 
   const handleReviewDismiss = useCallback(() => {
     setShowReviewModal(false);
@@ -363,10 +351,9 @@ export function ShareCaptureScreen({ route, navigation }: Props) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <SatisfactionModal
+      <ReviewRequestModal
         visible={showReviewModal}
-        onPositive={handleReviewPositive}
-        onNegative={handleReviewNegative}
+        onRate={handleReviewRate}
         onDismiss={handleReviewDismiss}
       />
     </View>

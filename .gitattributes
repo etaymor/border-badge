@@ -10,3 +10,6 @@ backend/app/static/**/*.png !filter !diff !merge text=auto
 backend/app/static/**/*.jpg !filter !diff !merge text=auto
 backend/app/static/**/*.jpeg !filter !diff !merge text=auto
 backend/app/static/**/*.webp !filter !diff !merge text=auto
+
+# Tiny avatar stored directly in git rather than LFS
+mobile/assets/founder-headshot.jpg !filter !diff !merge -text

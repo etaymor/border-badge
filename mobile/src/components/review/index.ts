@@ -1,1 +1,1 @@
-export { SatisfactionModal } from './SatisfactionModal';
+export { ReviewRequestModal } from './ReviewRequestModal';
